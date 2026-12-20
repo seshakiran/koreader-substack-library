@@ -45,7 +45,7 @@ You can assign **Save Substack article to BookOrbit** in KOReader's Gesture mana
 
 ### Compact BookOrbit shortcuts
 
-With BookOrbit's widget dashboard enabled, a small **bookmark button** in its header opens **Substack Saved Articles**. Continue Reading also has a discreet **Substack ›** link in its existing bottom margin. Both open All saved articles or a topic, then an article. The original dashboard grid and Continue Reading dimensions are preserved; no article tile or extra grid row is inserted.
+With BookOrbit's widget dashboard enabled, a small **Substack icon** in its header opens **Substack Saved Articles**. Continue Reading also has a discreet **Substack icon + link** in its existing bottom margin. Both open All saved articles or a topic, then an article. The original dashboard grid and Continue Reading dimensions are preserved; no article tile or extra grid row is inserted.
 
 The saved list works offline, remembers its topic/page after reading, and opens the existing local EPUB so KOReader keeps its highlights, notes, and progress. Back from a topic's article list returns to the topic chooser.
 
@@ -53,13 +53,17 @@ The dashboard footer gives the arrows separate left/right slots and keeps its pa
 
 On this device, exported articles are excluded from the BookOrbit **Recently Added** shelf and the ordinary Recently Added book list. Explicit search, article collections, and On device remain available. The adapter filters cached/offline recent shelves too; fresh server queries refill the filtered pages rather than leaving empty slots. It leaves other dashboard shelves and book data alone.
 
+**Also reading** and **Discover** have compact **Books / Substack** tabs in their existing headers. **Books** is selected by default and excludes tracked Substack exports. **All ›** opens the matching full list, which retains both tabs in the existing toolbar. The main **All books** and **In progress** lists have these tabs too. The filter icon opens BookOrbit’s original sort, status and library choices; List/Grid stays available.
+
+The **Substack** tab lists local saved articles, including articles awaiting upload. It pages locally without Wi-Fi and opens the original EPUB through Substack’s saved-list reader flow. Back returns to saved articles; the Topics control opens category choices. Recognized Substack articles in Continue Reading use a Substack cover mark, independent of fetched covers. Tabs and saved lists remain available offline. KOReader’s inherited footer is suppressed in BookOrbit’s custom Home, list and detail views to prevent duplicate controls over the arrows.
+
 The feature is installed by Substack at runtime against BookOrbit 2.x's dashboard interfaces. It adds compact controls without rewriting your saved layout or changing BookOrbit's plugin files. Disabling Substack and restarting removes the adapter. This is a **KOReader/Viwoods dashboard feature**: it does not change the BookOrbit website's global home widgets or create/move a server filesystem library.
 
 Confirmed uploads are organized into private **Substack Saved Articles** and **Substack Saved Articles · Topic** collections. Existing private `Substack`/`Substack · Topic` collections are renamed as articles are reorganized, retaining their IDs and contents. Local articles appear in the saved list even while uploads are pending:
 
 
 ```text
-BookOrbit bookmark button / Continue Reading → Substack Saved Articles
+BookOrbit Substack icon / Continue Reading → Substack Saved Articles
 ├── All saved articles
 ├── Technology
 ├── Business & Finance
@@ -71,7 +75,7 @@ Topics use a small **local English keyword classifier** over the title, subtitle
 
 Uploads are durable and deduplicated by Kindle Fetch. Saving an already-sent article does not intentionally create another upload. Offline requests remain queued. Interrupted or ambiguous uploads are held for review in Kindle Fetch; the Substack bridge never blindly retries them. Categorization is separate: a category error keeps the confirmed BookOrbit book ID and retries only collection operations.
 
-This sends the saved article EPUB and its embedded images to your configured BookOrbit library. The Substack cookie is never sent to BookOrbit. Highlights and notes remain in KOReader's metadata; this feature does **not** upload annotations or establish cross-device highlight synchronization. Opening BookOrbit's separately downloaded copy is not guaranteed to reuse the Substack sidecar.
+This sends the saved article EPUB and its embedded images to your configured BookOrbit library. The Substack cookie is never sent to BookOrbit. Highlights and notes remain in KOReader's metadata; this feature does **not** upload annotations or establish cross-device highlight synchronization. Article cards in this adapter reopen the original Substack EPUB. Opening a separately downloaded BookOrbit copy elsewhere is not guaranteed to reuse the Substack sidecar.
 
 ## Install or upgrade
 
@@ -100,7 +104,7 @@ The value grants access to your account. Keep it out of chat, repositories, logs
 
 Version **1.2.0-beta.3** is based on amanattar's **v1.1.0-beta.3**. Automated checks run the Lua 5.1 plugin against simulated KOReader UI/device APIs, real SQLite, real temporary files, and real ZIP/XML inspection. They cover deferred article/list navigation, Android-style Back, the file-browser return path, previous/next, persisted list state, offline reuse, sidecar flush order, topic inference, and BookOrbit queue/collection behavior.
 
-Dashboard integration was checked against the actual BookOrbit 2.0.0 source read from the originating Viwoods, including unchanged grid positions in all layout column counts, presets, and orientations. Compact controls and the separated footer pass 140 geometry cases plus fit checks through the installed BoardUI stack builders across narrow/wide screens and density scales. The modern server path uses the advertised `catalogBooksQuery` exclusion API. Older servers use bounded local filtering and repagination; catalogs over 10,000 matching entries require a server update. A server/network error is not replaced with an unfiltered page.
+Dashboard integration was checked against the actual BookOrbit 2.0.0 source read from the originating Viwoods, including tabs, local article paging and unchanged grid positions in all layout column counts, presets, and orientations. Compact controls and the separated footer pass 140 geometry cases plus fit checks through the installed BoardUI stack builders across narrow/wide screens and density scales. The modern server path uses the advertised `catalogBooksQuery` exclusion API. Older servers use bounded local filtering and repagination; catalogs over 10,000 matching entries require a server update. A server/network error is not replaced with an unfiltered page.
 
 BookOrbit collection requests were checked against its upstream controller and the reading stack's pinned revision `c0759ea1bf6bd591f40ee0f82e7f109e480ef264`. Tests use a simulated BookOrbit server and fictional articles. They do not replace a live device reading/highlight check or a live BookOrbit upload. Category recognition is heuristic, not guaranteed. Substack's unofficial endpoints can change.
 

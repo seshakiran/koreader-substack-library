@@ -7,6 +7,7 @@ local Menu = require("ui/widget/menu")
 local Screen = require("device").screen
 local Bridge = require("substack_bookorbit")
 local _ = require("gettext")
+local Tabs = require("substack_bookorbit_tabs")
 local Home = { TITLE = "Substack Saved Articles" }
 local function copy(t)
     local out = {}; for k, v in pairs(t or {}) do out[k] = v end; return out
@@ -94,9 +95,18 @@ function Home.legacyPage(client, params, ids, original)
     end
     return nil, "Update BookOrbit server to filter a catalog larger than 10,000 entries."
 end
+function Home.separates(params)
+    params = params or {}
+    return recent(params) or params._substack_tab == "books"
+        or (not params.ids and not params.collectionId and not params.smartScopeId and not params.author and not params.series and not params.seriesId
+            and not (params.q and params.q ~= ""))
+end
 function Home.catalogPage(client, params, original)
     params = params or {}
-    if not recent(params) then return original(client, params) end
+    local query_params = copy(params); query_params._substack_tab = nil
+    local segregate = Home.separates(params)
+    if not segregate then return original(client, query_params) end
+    params = query_params
     local ids, list = Bridge.exportedIds(client)
     if #list == 0 then return original(client, params) end
     local capabilities = package.loaded["bookorbit_capabilities"]
@@ -130,7 +140,7 @@ function Home.header(catalog, original, data, width, mode, page_name)
     local size = header:getSize()
     local button = B.hit(B.hstack({ w = slot, h = size.h }, {
         B.flex(0), B.circle(M.px(22), { border = math.max(1, M.px(0.75)), border_col = M.INK.g8 },
-            B.icon("bookmark", M.px(12), { col = "g4", sw = 2 })), B.flex(0),
+            Tabs.logo(M.px(12))), B.flex(0),
     }), { kind = "substack_saved" })
     return B.hstack({ w = size.w + slot, h = size.h }, { header, button })
 end
@@ -143,9 +153,10 @@ function Home.hero(original, context, width, height)
     -- progress and Resume controls. No tile or content height is taken away.
     local tall = height >= M.px(170)
     local pad = M.px(tall and 16 or 12)
-    local link_w, link_h = M.px(68), pad - M.px(2)
+    local link_w, link_h = M.px(82), pad - M.px(2)
     local link = B.hit(B.hstack({ w = link_w, h = link_h }, {
-        B.flex(0), B.text(_("Substack ›"), { s = tall and 9 or 7, col = M.INK.gb }), B.flex(0),
+        B.flex(0), Tabs.logo(M.px(tall and 8 or 6)), B.space(M.px(3), 1),
+        B.text(_("Substack ›"), { s = tall and 9 or 7, col = M.INK.gb }), B.flex(0),
     }), { kind = "substack_saved" })
     return B.overlay(width, height, {
         { widget = content },
@@ -184,7 +195,11 @@ end
 
 -- KOReader Menu keeps its own footer layered over the custom dashboard.
 -- Icon hiding differs across builds: suppress that inherited layer's paint
--- and input on this instance, and delegate normally outside the dashboard.
+-- and input on this instance for every view that owns its custom footer.
+function Home.ownsFooter(catalog)
+    return (catalog.dashboardMode and catalog:dashboardMode())
+        or (catalog.listMode and catalog:listMode()) or (catalog.detailMode and catalog:detailMode())
+end
 function Home.hideInheritedFooter(catalog)
     for _, name in ipairs({ "page_info", "return_button" }) do
         local group = catalog[name]
@@ -192,12 +207,12 @@ function Home.hideInheritedFooter(catalog)
             group._substack_footer_owner = catalog
             local paint, propagate = group.paintTo, group.propagateEvent
             group.paintTo = function(widget, ...)
-                if catalog:dashboardMode() then return end
+                if Home.ownsFooter(catalog) then return end
                 return paint(widget, ...)
             end
             if type(propagate) == "function" then
                 group.propagateEvent = function(widget, ...)
-                    if catalog:dashboardMode() then return false end
+                    if Home.ownsFooter(catalog) then return false end
                     return propagate(widget, ...)
                 end
             end
@@ -214,7 +229,7 @@ function Home.install()
         or not Widgets.W.hero or not Store.pages or not Data.build or not Api.catalogBooks then
         return false
     end
-    if Catalog._substack_saved_articles then return true end
+    if Catalog._substack_saved_articles then Tabs.install(Catalog, Widgets); return true end
     Catalog._substack_saved_articles = true
     local originalPages = Store.pages
     Store.pages = function(settings, cols, ...)
@@ -233,6 +248,7 @@ function Home.install()
     local originalBuild = Data.build
     Data.build = function(catalog, ...)
         local data = originalBuild(catalog, ...)
+        Tabs.mark(data, catalog.client)
         local ids = Bridge.exportedIds(catalog.client)
         for name, books in pairs(data.shelves or {}) do
             if name:match("^recently%-added") then
@@ -251,7 +267,7 @@ function Home.install()
         local savedPage = Catalog.listSavedPage
         Catalog.listSavedPage = function(self, query, ...)
             local saved = savedPage(self, query, ...)
-            if saved and recent(query) then
+            if saved and Home.separates(query) then
                 saved = copy(saved)
                 saved.body = Home.filterBody(saved.body, Bridge.exportedIds(self.client))
             end
@@ -275,6 +291,7 @@ function Home.install()
         return Home.footer(catalog, width, page)
     end
     Widgets.W.hero = function(context, width, height) return Home.hero(originalHero, context, width, height) end
+    Tabs.install(Catalog, Widgets)
     return true
 end
 return Home

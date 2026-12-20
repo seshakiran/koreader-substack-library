@@ -25,6 +25,7 @@ local Substack = Widget:extend({ name = "substack" })
 local TITLE = _("Substack Reader")
 local last = { mode = "inbox", page = 1 }
 local reading = { rows = {} }
+local pendingBookOrbitArticle
 local function resumeBookOrbit()
     pcall(BookOrbitHome.install)
     local ok = pcall(BookOrbit.resume)
@@ -96,8 +97,29 @@ function Substack:onSubstackSavedArticles(topic)
     if self.feed then self:downloads(self.feed, 1, topic, true) end
     return true
 end
+-- BookOrbit uses the original saved-article reader flow, including Back,
+-- adjacent articles and the stable EPUB/annotation path.
+function Substack:onSubstackBookOrbitArticle(id)
+    if self.article then
+        pendingBookOrbitArticle = id
+        return self:onSubstackSavedArticles()
+    end
+    self:onSubstackSavedArticles()
+    if not self.feed then return true end
+    for _, row in ipairs(self.feed.rows or {}) do
+        if row.post and tostring(row.post.id) == tostring(id) then
+            self:openPost(self.feed, row)
+            return true
+        end
+    end
+    return true
+end
 function Substack:onSubstackResume()
     if not self.ui.document then
+        if pendingBookOrbitArticle then
+            local id = pendingBookOrbitArticle; pendingBookOrbitArticle = nil
+            return self:onSubstackBookOrbitArticle(id)
+        end
         self:onSubstackMain()
         return true
     end

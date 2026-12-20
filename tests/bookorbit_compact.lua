@@ -2,6 +2,7 @@
 -- models widget sizes; the optional device snapshot runs the real BoardUI
 -- stack/fit code as a second compatibility check below.
 local Home = require("substack_bookorbit_home")
+local Tabs = require("substack_bookorbit_tabs")
 local saved_modules = {}
 local function substitute(name, value)
     if not saved_modules[name] then saved_modules[name] = { package.loaded[name] } end
@@ -52,6 +53,8 @@ local function stack(vertical, opts, children)
 end
 local B = {
     text = text,
+    rect = function(w,h) return node(w,h) end,
+    box = function(o,child) return node(o.w,o.h,{children={child}}) end,
     flex = function() return node(0, 0, { flex = true }) end,
     hstack = function(opts, children) return stack(false, opts, children) end,
     vstack = function(opts, children) return stack(true, opts, children) end,
@@ -71,7 +74,7 @@ local B = {
         return node(w, h, { children = children })
     end,
 }
-local M = { px = px, INK = { g8 = 128, gb = 180 } }
+local M = { px = px, lh1 = function(s) return math.ceil(s * dp * 1.362) end, INK = { black=0, white=255, g4=64, g8 = 128, gb = 180 } }
 substitute("bookorbit_board_ui", B)
 substitute("bookorbit_board_metrics", M)
 substitute("bookorbit_board_store", { PAGE_COUNT = 4 })
@@ -92,6 +95,14 @@ for _, scale in ipairs({ 0.78, 1, 1.05, 1.2, 1.8, 2.75, 3.3 }) do
             if page < 4 then assert(right.action.delta == 1) end
             assert(footer.h == px(40))
             checked = checked + 1
+        end
+        for _, section in ipairs({ "also", "discover" }) do
+            for _, selected in ipairs({ "books", "substack" }) do
+                Tabs.sectionHeader(width-px(24),section,selected)
+                local kit = {region=function(widget) return widget end,viewToggle=function() return node(2*px(32)+2*math.max(1,px(1.25)),px(32)) end}
+                Tabs.listControls(width,selected,"list",false,kit)
+                Tabs.listControls(width,selected,nil,true,kit)
+            end
         end
         local header = Home.header(catalog, function(_, _, w) return node(w + px(10), px(64)) end,
             {}, width, "normal", "Home")
@@ -125,9 +136,17 @@ assert(menu.page_info.paintTo == wrapper)
 menu.page_info:paintTo(); menu.return_button:paintTo()
 assert(not menu.page_info:propagateEvent({}) and paints == 0 and events == 0)
 dashboard = false
+local list, detail = true, false
+menu.listMode, menu.detailMode = function() return list end, function() return detail end
+menu.page_info:paintTo(); menu.return_button:paintTo()
+assert(not menu.page_info:propagateEvent({}) and paints == 0 and events == 0)
+list, detail = false, true
+menu.page_info:paintTo(); menu.return_button:paintTo()
+assert(not menu.page_info:propagateEvent({}) and paints == 0 and events == 0)
+detail = false
 menu.page_info:paintTo(); menu.return_button:paintTo()
 assert(menu.page_info:propagateEvent({}) and paints == 2 and events == 1)
-print("PASS  Inherited KOReader footer cannot paint or capture taps over the dashboard; other views delegate normally")
+print("PASS  Inherited KOReader footer cannot paint or capture taps over Home, lists and detail; ordinary Menu views delegate normally")
 
 -- The actual installed stack builders audit padding, clipping and font boxes.
 if bookorbit_reference then
@@ -180,6 +199,15 @@ if bookorbit_reference then
         for _, width_dp in ipairs({ 268, 418, 560, 900 }) do
             local width = RealMetrics.px(width_dp)
             for page = 1, 4 do
+                local kit = {region=function(widget) return widget end,viewToggle=function() return RealUI.space(2*px(32)+2*math.max(1,px(1.25)),px(32)) end}
+                for _, selected in ipairs({"books","substack"}) do
+                    for _, offline in ipairs({false,true}) do
+                        local ok_fit,_,k,d = RealUI.fits(function() return Tabs.listControls(width,selected,not offline and "list" or nil,offline,kit) end)
+                        assert(ok_fit,tostring(k).." "..tostring(d))
+                    end
+                    local ok_fit = RealUI.fits(function() return Tabs.sectionHeader(width-px(24),"also",selected) end)
+                    assert(ok_fit)
+                end
                 local fit, _, kind, detail = RealUI.fits(function() return Home.footer(catalog, width, page) end)
                 assert(fit, tostring(kind) .. ": " .. tostring(detail))
             end

@@ -131,6 +131,7 @@ def run():
         lua.execute((ROOT / "tests" / "bookorbit.lua").read_bytes())
         lua.execute((ROOT / "tests" / "bookorbit_home.lua").read_bytes())
         lua.execute((ROOT / "tests" / "bookorbit_compact.lua").read_bytes())
+        lua.execute((ROOT / "tests" / "bookorbit_tabs.lua").read_bytes())
         assert not db.execute("SELECT 1 FROM posts").fetchall()
         assert not db.execute("SELECT 1 FROM images").fetchall()
         assert list(Path(tmp).glob("substack_native/post-*.epub"))

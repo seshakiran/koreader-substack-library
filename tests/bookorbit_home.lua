@@ -177,6 +177,10 @@ assert(resumed.feed.saved_articles and resumed.feed.topic == "Technology" and #r
 resumed.feed:onFeedBack()
 assert(shown.title == "Substack Saved Articles")
 UI:close(shown)
+resumed:onSubstackBookOrbitArticle(8001)
+assert(opened == paths[1])
+assert(Utils.readJSON(root .. "/substack_settings.json").last_feed.saved_articles)
+assert(read(paths[1]) == epub_before and read(annotation_file) == annotations_before)
 print("PASS  Shortcut -> topics -> saved list -> original EPUB, with topic restoration and unchanged highlights")
 
 -- Optional compatibility check against an actual installed BookOrbit snapshot.

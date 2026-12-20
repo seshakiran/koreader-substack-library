@@ -1,5 +1,15 @@
 # Release notes
 
+## v1.2.0-beta.4 — Substack identity and separate reading tabs
+
+- Use a small Substack mark in the Home shortcut and Continue Reading link, and a persistent branded cover for recognized articles.
+- Add compact Books/Substack tabs to Also Reading, Discover, All books and In Progress. Books is the default; Substack opens the local saved library, including pending uploads, with native paging and offline access.
+- Keep tabs inside existing section headings and list toolbars. Preserve the dashboard grid, list capacity and native List/Grid control; the filter button still opens sort, status and library choices.
+- Open article cards through the original saved-article navigation so Back, next/previous, stable EPUB paths and highlights continue to work.
+- Exclude tracked articles from Books lists with complete server pagination or bounded legacy repagination. Keep Recent filtering.
+- Suppress inherited KOReader footer paint/input over list and detail views as well as Home, resolving the In Progress overlap.
+- Test tab switching, local paging/search, cover identity, article dispatch, API parameter isolation, offline controls and geometry using the installed BookOrbit 2.0.0 UI.
+
 ## v1.2.0-beta.3 — Compact Substack shortcuts and footer separation
 
 - Remove the full-width saved-articles tile and keep the original dashboard grid, tile positions, and sizes. Clean up the old tile if a custom layout retained it.
