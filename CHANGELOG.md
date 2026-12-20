@@ -1,5 +1,11 @@
 # Release notes
 
+## v1.2.0-beta.8 — Verified real artwork offline
+
+- Use privately supplied, matched real cover images when server thumbnails are unavailable, throughout widgets, Discover and list/grid views.
+- Keep native server covers first, isolate cached artwork by account and exact title, and reject paths outside the fixed local cover folder.
+- Preserve Substack logos, title fallbacks, reading data and dashboard layout. Personal cover assets and manifests remain outside public releases.
+
 ## v1.2.0-beta.7 — Covers throughout BookOrbit
 
 - Queue covers for the separate Also reading pool and Finished this year widgets.

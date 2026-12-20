@@ -297,7 +297,7 @@ function Tabs.install(Catalog, Widgets)
         if type(note) ~= "table" or not note._substack_tab then return offline(w,note) end
         return Tabs.listControls(w,note._substack_tab,nil,true,ListView)
     end
-    require("substack_bookorbit_covers").install(B, Tabs)
+    require("substack_bookorbit_covers").install(Catalog, B, Tabs)
     return true
 end
 return Tabs

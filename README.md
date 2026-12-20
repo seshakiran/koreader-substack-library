@@ -137,3 +137,7 @@ See [testing and building](CONTRIBUTING.md), [release notes](CHANGELOG.md), and 
 ### Book covers in BookOrbit
 
 The BookOrbit adapter queues covers for its separate reading pool as well as ordinary dashboard shelves. Available artwork is shown in widgets, Discover, and catalog list/grid views. Books without server artwork get a compact, readable title cover in all those views; this is a local display fallback, not recovered publisher artwork. Substack articles use the Substack icon. No book file, highlight, note, layout, or server cover is rewritten by this adapter.
+
+### Verified artwork cache
+
+Version 1.2.0-beta.8 can use a private, manually matched cover cache when server artwork is unavailable, including old catalog records with missing source files. Native server covers take priority. Cache entries must match the BookOrbit server/account and exact book title; only fixed filenames inside `cache/bookorbit/matched-covers/` are accepted. The private manifest is `settings/bookorbit_matched_covers.json` (version 1, account `scope`, and `records` keyed by book ID with `title` and `filename`). Cover assets and personal manifests are not included in this public repository or releases. This cache supplies artwork only and does not repair incomplete or missing book files.

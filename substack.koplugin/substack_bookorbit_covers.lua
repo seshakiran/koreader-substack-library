@@ -20,9 +20,40 @@ function Covers.draw(book, w, h)
     end
     return B.box({w=w,h=h,border=border,border_col=M.INK.gb,bg=M.INK.white},B.overlay(iw,ih,layers))
 end
-function Covers.install(B, Tabs)
+-- A private, manually matched artwork cache also works when the server has
+-- no active media slot (e.g. an old catalog entry with a missing source file).
+-- Require the account, original title and a fixed local filename to agree.
+function Covers.cached(catalog, book)
+    if not book or not tonumber(book.id) or tonumber(book.id) <= 0 then return end
+    local client = catalog.client or {}
+    local scope = tostring(client.server_url or "") .. "\n" .. tostring(client.username or "")
+    if catalog._substack_cover_scope ~= scope then
+        local DataStorage = require("datastorage")
+        catalog._substack_cover_art = require("substack_utils").readJSON(DataStorage:getSettingsDir() .. "/bookorbit_matched_covers.json") or {}
+        catalog._substack_cover_scope = scope
+    end
+    local data = catalog._substack_cover_art or {}
+    if data.version ~= 1 or data.scope ~= scope or type(data.records) ~= "table" then return end
+    local record = data.records[tostring(book.id)]
+    if type(record) ~= "table" or record.title ~= book.title then return end
+    local filename = record.filename
+    if type(filename) ~= "string" or not (filename:match("^book%-%d+%.jpg$") or filename:match("^book%-%d+%.png$")) then return end
+    local path = require("datastorage"):getDataDir() .. "/cache/bookorbit/matched-covers/" .. filename
+    if require("libs/libkoreader-lfs").attributes(path,"mode") == "file" then return path end
+end
+function Covers.install(Catalog, B, Tabs)
     if B._substack_cover_fallback then return end
     B._substack_cover_fallback = true
+    local thumbnail = Catalog.thumbnailDisplay
+    if thumbnail then
+        Catalog.thumbnailDisplay = function(self, book, ...)
+            local path, state = thumbnail(self, book, ...)
+            if path or Tabs.isArticle(book) then return path, state end
+            local matched = Covers.cached(self, book)
+            if matched then return matched, "ready" end
+            return path, state
+        end
+    end
     local cover = B.cover
     B.cover = function(book,w,h,opts)
         if book and not Tabs.isArticle(book) and not (opts and opts.path) then return Covers.draw(book,w,h) end
