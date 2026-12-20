@@ -1,5 +1,12 @@
 # Release notes
 
+## v1.2.0-beta.7 — Covers throughout BookOrbit
+
+- Queue covers for the separate Also reading pool and Finished this year widgets.
+- Use an adaptive title cover in dashboard widgets and catalog rows/grids when artwork is absent or unavailable; preserve real artwork.
+- Draw the Substack logo directly for article list/grid covers instead of decoding a placeholder filename.
+- Preserve book files, annotations, metadata and the existing dashboard layout.
+
 ## v1.2.0-beta.6 — Manual server saving and scoped article cleanup
 
 - Make BookOrbit saving manual by default and migrate the earlier automatic preference off once; retain an explicit opt-in toggle.

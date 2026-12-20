@@ -26,12 +26,14 @@ local B = {
     overlay=function(w,h,layers) return node(w,h,{layers=layers}) end,
     box=function(o,child) return node(o.w,o.h,{child=child,branded=true}) end,
     cover=function(book,w,h) return node(w,h,{regular=true}) end,
+    fitTitle=function() return {s=8,lines=2} end,
 }
 put("bookorbit_board_ui",B)
 put("bookorbit_board_metrics",{px=function(x) return math.ceil(x) end,lh1=function() return 18 end,INK={black=0,white=255,gb=180,g4=64}})
 put("bookorbit_board_store",{shelfKey=function(p) return p.source end})
 local LV = {viewToggle=function() return node(66,32) end,toolbar=function() return node(300,44) end,offlineBand=function() return node(300,32) end,header=function(w) return node(w,64) end, region=function(child,action) child.action=action;return child end}
 put("bookorbit_list_view",LV)
+put("bookorbit_catalog_widgets",{buildCoverWidget=function(book,w,h,path) return node(w,h,{art=path}) end})
 local captures, network, local_shows = {},0,0
 local Catalog = {
     listHeader=function() return {title="In progress",sub="5 books"} end,
@@ -66,8 +68,12 @@ local data={continue_reading={{id=701,title="Article lead"},{id=10,title="Book A
 Tabs.mark(data,cat.client)
 assert(data.continue_reading[1]._substack_article and data.continue_reading[1]._substack_id=="9001")
 assert(not data.continue_reading[2]._substack_article)
-assert(B.cover(data.continue_reading[1],60,90).branded and B.cover(data.continue_reading[2],60,90).regular)
+assert(B.cover(data.continue_reading[1],60,90).branded and B.cover(data.continue_reading[2],60,90,{path="real-cover.jpg"}).regular)
 assert(cat:thumbnailDisplay(data.continue_reading[1])=="substack:local-cover")
+local coverWidgets=package.loaded["bookorbit_catalog_widgets"]
+assert(coverWidgets.buildCoverWidget(data.continue_reading[1],60,90,"substack:local-cover").branded,"Article rows must render the logo, not an invalid image path")
+assert(coverWidgets.buildCoverWidget(data.continue_reading[2],60,90,"real.jpg").art=="real.jpg","Catalog must retain real cover art")
+assert(coverWidgets.buildCoverWidget(data.continue_reading[2],60,90,nil,"missing",{always_quiet=true}).child,"Missing covers must stay identifiable even in quiet list rows")
 assert(Tabs.selected(cat,"also")=="books")
 widgets.W.also({d=data,menu=cat},300,180)
 assert(#captures.also.continue_reading==3 and captures.also.continue_reading[2].id==10 and captures.also.continue_reading[3].id==11)

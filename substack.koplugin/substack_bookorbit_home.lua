@@ -260,6 +260,24 @@ function Home.readingContext(catalog, context)
     prepared.dashboard.boardShelves[READING_SHELF] = pool.items
     return prepared, pool
 end
+-- Include every additional source drawn by the adapter in the native cover
+-- queue. Rendering a copied dashboard alone does not schedule these images.
+function Home.coverBooks(dashboard, original, scope)
+    local books, seen = {}, {}
+    local function add(book)
+        if type(book) == "table" and book.id ~= nil and not seen[book.id] then
+            seen[book.id] = true
+            books[#books + 1] = book
+        end
+    end
+    for _, book in ipairs(original(dashboard) or {}) do add(book) end
+    local pool = dashboard and dashboard._substack_reading
+    if type(pool) == "table" and pool.scope == scope then
+        for _, book in ipairs(pool.items or {}) do add(book) end
+    end
+    for _, book in ipairs(dashboard and dashboard.finishedThisYear or {}) do add(book) end
+    return books
+end
 function Home.pages(pages, cols)
     local result = {}
     for index, page in ipairs(pages or {}) do
@@ -384,6 +402,15 @@ function Home.install()
     Catalog.boardRun = function(self, action, ...)
         if action.kind == "substack_saved" then Home.showTopics(self); return true end
         return runAction(self, action, ...)
+    end
+    local originalCoverBooks = Catalog.dashboardBooks
+    if originalCoverBooks then
+        Catalog.dashboardBooks = function(dashboard)
+            -- This helper is called as a plain function by BookOrbit. The
+            -- enriched pool already carries its account scope from the API.
+            local pool = dashboard and dashboard._substack_reading
+            return Home.coverBooks(dashboard, originalCoverBooks, pool and pool.scope)
+        end
     end
     local originalBuild = Data.build
     Data.build = function(catalog, context, ...)

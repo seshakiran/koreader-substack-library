@@ -133,3 +133,7 @@ Dashboard integration was checked against the actual BookOrbit 2.0.0 source read
 BookOrbit collection requests were checked against its upstream controller and the reading stack's pinned revision `c0759ea1bf6bd591f40ee0f82e7f109e480ef264`. Tests use a simulated BookOrbit server and fictional articles. They do not replace a live device reading/highlight check or a live BookOrbit upload. Category recognition is heuristic, not guaranteed. Substack's unofficial endpoints can change.
 
 See [testing and building](CONTRIBUTING.md), [release notes](CHANGELOG.md), and [credits](CREDITS.md).
+
+### Book covers in BookOrbit
+
+The BookOrbit adapter queues covers for its separate reading pool as well as ordinary dashboard shelves. Available artwork is shown in widgets, Discover, and catalog list/grid views. Books without server artwork get a compact, readable title cover in all those views; this is a local display fallback, not recovered publisher artwork. Substack articles use the Substack icon. No book file, highlight, note, layout, or server cover is rewritten by this adapter.

@@ -10,7 +10,7 @@ PLUGIN = "substack.koplugin"
 RUNTIME = (
     "_meta.lua", "main.lua", "substack_api.lua", "substack_client.lua",
     "substack_db.lua", "substack_feed.lua", "substack_native.lua", "substack_utils.lua",
-    "substack_topics.lua", "substack_bookorbit.lua", "substack_bookorbit_home.lua", "substack_bookorbit_tabs.lua", "substack_bookorbit_cleanup.lua",
+    "substack_topics.lua", "substack_bookorbit.lua", "substack_bookorbit_home.lua", "substack_bookorbit_tabs.lua", "substack_bookorbit_cleanup.lua", "substack_bookorbit_covers.lua",
     "LICENSE.txt",
 )
 DOCS = (

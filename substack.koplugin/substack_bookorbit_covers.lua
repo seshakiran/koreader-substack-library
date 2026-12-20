@@ -1,0 +1,41 @@
+-- One adaptive cover fallback for dashboard shelves and full catalog lists.
+-- Real artwork always wins; generated covers never change files or metadata.
+local Covers = {}
+function Covers.draw(book, w, h)
+    local B, M = require("bookorbit_board_ui"), require("bookorbit_board_metrics")
+    local border = math.max(1, M.px(0.5))
+    local pad = math.max(1, math.floor(math.min(w, h) * 0.08))
+    local iw, ih = math.max(1, w - 2*border), math.max(1, h - 2*border)
+    local tw = iw - 2*pad
+    local layers = {{widget=B.rect(iw,ih,M.INK.white)}}
+    local spine = math.max(1, math.floor(iw * 0.07))
+    layers[#layers+1] = {widget=B.rect(spine,ih,M.INK.g4)}
+    if tw >= M.px(8) and ih >= M.lh1(6)+2*pad then
+        local size = math.max(6, math.min(18, math.floor(tw / M.px(1) / 5)))
+        local title = tostring(book and book.title or "Book")
+        local fit = B.fitTitle(title,{b=true,serif=true},tw,{size,math.max(6,size-2),6},4,ih-2*pad)
+        local text = B.text(title,{s=fit.s,lines=fit.lines,w=tw,b=true,serif=true,align="center",data=true})
+        local th = text:getSize().h
+        if th <= ih-2*pad then layers[#layers+1] = {widget=text,x=pad,y=math.floor((ih-th)/2)} end
+    end
+    return B.box({w=w,h=h,border=border,border_col=M.INK.gb,bg=M.INK.white},B.overlay(iw,ih,layers))
+end
+function Covers.install(B, Tabs)
+    if B._substack_cover_fallback then return end
+    B._substack_cover_fallback = true
+    local cover = B.cover
+    B.cover = function(book,w,h,opts)
+        if book and not Tabs.isArticle(book) and not (opts and opts.path) then return Covers.draw(book,w,h) end
+        return cover(book,w,h,opts)
+    end
+    local Widgets = package.loaded["bookorbit_catalog_widgets"]
+    if Widgets and Widgets.buildCoverWidget then
+        local build = Widgets.buildCoverWidget
+        Widgets.buildCoverWidget = function(book,w,h,path,state,opts)
+            if Tabs.isArticle(book) then return B.cover(book,w,h,{}) end
+            if book and not path then return Covers.draw(book,w,h) end
+            return build(book,w,h,path,state,opts)
+        end
+    end
+end
+return Covers

@@ -224,6 +224,19 @@ if bookorbit_reference then
             end
         end
     end
+    require("device").screen.getDPI = function() return 300 end
+    local Covers = require("substack_bookorbit_covers")
+    for _, scale in ipairs({0.78,1,2.75,3.3}) do
+        dp=scale
+        RealMetrics._setForTest({dp=dp,adj=1,scale=1,w=1404,h=1872})
+        for _, dims in ipairs({{18,28},{28,44},{44,66},{90,135},{180,270}}) do
+            local fit,coverNode,kind,detail = RealUI.fits(function()
+                return Covers.draw({title="A readable book cover with a long title"},RealMetrics.px(dims[1]),RealMetrics.px(dims[2]))
+            end)
+            assert(fit,tostring(coverNode).." "..tostring(kind).." "..tostring(detail))
+        end
+    end
+    print("PASS  Adaptive title-cover fallback fits row thumbnails and large widget covers across densities")
     print("PASS  Real installed BookOrbit BoardUI fit audits: compact header, hero link and footer across densities and widths")
 end
 for name, previous in pairs(saved_modules) do package.loaded[name] = previous[1] end

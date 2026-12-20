@@ -124,6 +124,7 @@ local Catalog = {
     boardItemAction = function(_, item) return { kind = item.type } end,
     boardRun = function() return "original action" end,
     listSavedPage = function() return { body = { items = source } } end,
+    dashboardBooks = function(body) return body and body.continueReading or {} end,
     boardHeader = function() end,
     boardFooter = function() end,
 }
@@ -144,6 +145,18 @@ package.loaded.bookorbit_board_ui = {
     vstack = function(opts, children) return { opts = opts, children = children } end,
 }
 assert(Home.install())
+-- Cover prefetch must include books beyond the five-item hero preview, and
+-- completion-only widgets. Deduplication preserves the original book object.
+local hero = {id=11,hasCover=true,updatedAt="v1"}
+local reading = {id=12,hasCover=true,updatedAt="v2"}
+local finished = {id=13,hasCover=true,updatedAt="v3"}
+local covers = {continueReading={hero},_substack_reading={scope="account-A",items={hero,reading}},finishedThisYear={finished}}
+local function originalCoverList(body) return body.continueReading end
+local queued=Home.coverBooks(covers,originalCoverList,"account-A")
+assert(#queued==3 and queued[1]==hero and queued[2]==reading and queued[3]==finished)
+assert(#Catalog.dashboardBooks(covers)==3,"Installed cover queue hook must include the extra reading and finished pools")
+assert(#Home.coverBooks(covers,originalCoverList,"account-B")==2,"Never prefetch another account's reading pool")
+assert(#covers.continueReading==1 and #covers._substack_reading.items==2,"Cover enumeration must not mutate dashboard data")
 local wrapped = Store.pages
 assert(Home.install() and Store.pages == wrapped, "Installing twice must not stack wrappers")
 for _, cols in ipairs({ 2, 4, 6 }) do
