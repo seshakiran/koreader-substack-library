@@ -124,9 +124,11 @@ local Catalog = {
     boardItemAction = function(_, item) return { kind = item.type } end,
     boardRun = function() return "original action" end,
     listSavedPage = function() return { body = { items = source } } end,
+    boardHeader = function() end,
+    boardFooter = function() end,
 }
 local Store = { pages = function() return initial_pages, true end }
-local Widgets = { W = {} }
+local Widgets = { W = { hero = function() end } }
 local Data = { build = function() return { shelves = { ["recently-added"] = source, random = source } } end }
 local Api = { catalogBooks = original }
 package.loaded.bookorbit_catalog, package.loaded.bookorbit_board_store = Catalog, Store
@@ -142,18 +144,17 @@ local wrapped = Store.pages
 assert(Home.install() and Store.pages == wrapped, "Installing twice must not stack wrappers")
 for _, cols in ipairs({ 2, 4, 6 }) do
     local pages, custom = Store.pages(settings, cols)
-    assert(custom and pages[1].base[1].type == "substack_saved" and pages[1].base[1].cw == cols)
+    assert(custom and pages[1].base[1].type == "hero" and #pages[1].base == 2)
     assert(#initial_pages[1].base == 2 and settings.custom == "preserve this")
 end
 local data = Data.build({ client = client })
 assert(#data.shelves["recently-added"] == 4 and #data.shelves.random == 7)
 local saved_page = Catalog.listSavedPage({ client = client }, query)
 assert(#saved_page.body.items == 4)
-local tile = Widgets.W.substack_saved({}, 500, 100)
-assert(tile.children[1].text == "Substack Saved Articles" and tile.children[3].text == "2 saved articles · 2 topics")
+assert(Widgets.W.substack_saved == nil, "No added dashboard tile may displace the original layout")
 assert(Catalog.boardItemAction({}, { type = "substack_saved" }).kind == "substack_saved")
 assert(Catalog.boardRun({}, { kind = "unrelated" }) == "original action")
-print("PASS  Dashboard tile installs once, preserves custom layouts, and filters cached/offline Recent shelves")
+print("PASS  Compact dashboard hooks install once, preserve the original grid, and filter cached/offline Recent shelves")
 
 local Main = require("main")
 local plugin = Main:new({ ui = { menu = { registerToMainMenu = function() end } } })
@@ -176,7 +177,7 @@ assert(resumed.feed.saved_articles and resumed.feed.topic == "Technology" and #r
 resumed.feed:onFeedBack()
 assert(shown.title == "Substack Saved Articles")
 UI:close(shown)
-print("PASS  Tile -> topics -> saved list -> original EPUB, with topic restoration and unchanged highlights")
+print("PASS  Shortcut -> topics -> saved list -> original EPUB, with topic restoration and unchanged highlights")
 
 -- Optional compatibility check against an actual installed BookOrbit snapshot.
 if bookorbit_reference then
@@ -185,18 +186,16 @@ if bookorbit_reference then
     for _, cols in ipairs({ 2, 4, 6 }) do
         for _, preset in ipairs({ "reader", "stats", "library" }) do
             for _, landscape in ipairs({ false, true }) do
-                local pages = Home.pages(RealStore.starterPages(cols, preset, false, landscape), cols)
-                for _, p in ipairs(pages) do
-                    if p.id == "home" then
-                        local packed = Layout.pack(p.base, cols)
-                        assert(packed.placed[1].type == "substack_saved")
-                        assert(packed.placed[1].cw == cols)
-                    end
+                local original_pages = RealStore.starterPages(cols, preset, false, landscape)
+                local pages = Home.pages(original_pages, cols)
+                for index, p in ipairs(pages) do
+                    local packed, before = Layout.pack(p.base, cols), Layout.pack(original_pages[index].base, cols)
+                    assert(encode_json(packed) == encode_json(before), "Every original tile must retain its position and size")
                 end
             end
         end
     end
-    print("PASS  Actual installed BookOrbit board layouts: all column counts, presets and orientations")
+    print("PASS  Actual installed BookOrbit grids are identical: all column counts, presets and orientations")
 end
 package.loaded["api.bookorbitqueue"], package.loaded["api.bookorbitstore"], package.loaded["api.bookorbitclient"] = nil, nil, nil
 active_plugin = nil

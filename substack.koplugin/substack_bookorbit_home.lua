@@ -111,26 +111,107 @@ function Home.catalogPage(client, params, original)
     return Home.legacyPage(client, params, ids, original)
 end
 function Home.pages(pages, cols)
-    local result, target = {}, 1
+    local result = {}
     for index, page in ipairs(pages or {}) do
         result[index] = copy(page)
         result[index].base, result[index].extras = {}, copy(page.extras)
         for _, item in ipairs(page.base or {}) do
             if item.type ~= "substack_saved" then result[index].base[#result[index].base + 1] = item end
         end
-        if page.id == "home" then target = index end
-    end
-    if result[target] then
-        table.insert(result[target].base, 1, { type = "substack_saved", cw = cols, rh = 1, chrome = "fill" })
     end
     return result
 end
+-- Both shortcuts use existing chrome/padding; the dashboard grid is unchanged.
+function Home.header(catalog, original, data, width, mode, page_name)
+    if mode == "edit" then return original(catalog, data, width, mode, page_name) end
+    local B, M = require("bookorbit_board_ui"), require("bookorbit_board_metrics")
+    local slot = M.px(30)
+    local header = original(catalog, data, width - slot, mode, page_name)
+    local size = header:getSize()
+    local button = B.hit(B.hstack({ w = slot, h = size.h }, {
+        B.flex(0), B.circle(M.px(22), { border = math.max(1, M.px(0.75)), border_col = M.INK.g8 },
+            B.icon("bookmark", M.px(12), { col = "g4", sw = 2 })), B.flex(0),
+    }), { kind = "substack_saved" })
+    return B.hstack({ w = size.w + slot, h = size.h }, { header, button })
+end
+
+function Home.hero(original, context, width, height)
+    local B, M = require("bookorbit_board_ui"), require("bookorbit_board_metrics")
+    local content = original(context, width, height)
+    -- The upstream hero reserves 16dp in tall layouts and 12dp otherwise.
+    -- Keep the link entirely inside that bottom margin, away from its book,
+    -- progress and Resume controls. No tile or content height is taken away.
+    local tall = height >= M.px(170)
+    local pad = M.px(tall and 16 or 12)
+    local link_w, link_h = M.px(68), pad - M.px(2)
+    local link = B.hit(B.hstack({ w = link_w, h = link_h }, {
+        B.flex(0), B.text(_("Substack ›"), { s = tall and 9 or 7, col = M.INK.gb }), B.flex(0),
+    }), { kind = "substack_saved" })
+    return B.overlay(width, height, {
+        { widget = content },
+        { widget = link, x = width - M.px(12) - link_w, y = height - pad },
+    })
+end
+
+function Home.footer(catalog, width, page)
+    local B, M = require("bookorbit_board_ui"), require("bookorbit_board_metrics")
+    local Store = require("bookorbit_board_store")
+    local cols = catalog._board_geometry and catalog._board_geometry.cols or 2
+    local names = catalog:boardPageNames(cols)
+    local count, height = Store.PAGE_COUNT or #names, M.px(40)
+    local side = math.min(M.px(44), math.floor(width / 4))
+    local middle = width - 2 * side
+    local function arrow(icon, enabled, delta)
+        return B.hit(B.hstack({ w = side, h = height }, {
+            B.flex(0), B.icon(icon, M.px(20), { col = enabled and "black" or "gb", sw = 2.5 }), B.flex(0),
+        }), enabled and { kind = "page", delta = delta } or { kind = "noop" })
+    end
+    local dots = {}
+    for index = 1, count do dots[#dots + 1] = B.dot(M.px(7), index == page, { off = M.INK.g8 }) end
+    local center = B.vstack({ w = middle, h = height, align = "center" }, {
+        B.flex(0),
+        B.text(names[page] or "", { s = 12, b = true, w = middle, align = "center" }),
+        B.space(nil, M.px(3)),
+        B.hstack({ w = middle, h = M.px(7) }, {
+            B.flex(0), B.hstack({ gap = M.px(6) }, dots), B.flex(0),
+        }),
+        B.flex(0),
+    })
+    return B.hstack({ w = width, h = height }, {
+        arrow("chevron-left", page > 1, -1), center, arrow("chevron-right", page < count, 1),
+    })
+end
+
+-- KOReader Menu keeps its own footer layered over the custom dashboard.
+-- Icon hiding differs across builds: suppress that inherited layer's paint
+-- and input on this instance, and delegate normally outside the dashboard.
+function Home.hideInheritedFooter(catalog)
+    for _, name in ipairs({ "page_info", "return_button" }) do
+        local group = catalog[name]
+        if group and not group._substack_footer_owner and type(group.paintTo) == "function" then
+            group._substack_footer_owner = catalog
+            local paint, propagate = group.paintTo, group.propagateEvent
+            group.paintTo = function(widget, ...)
+                if catalog:dashboardMode() then return end
+                return paint(widget, ...)
+            end
+            if type(propagate) == "function" then
+                group.propagateEvent = function(widget, ...)
+                    if catalog:dashboardMode() then return false end
+                    return propagate(widget, ...)
+                end
+            end
+        end
+    end
+end
+
 function Home.install()
     local Catalog, Store = package.loaded["bookorbit_catalog"], package.loaded["bookorbit_board_store"]
     local Widgets, Data = package.loaded["bookorbit_board_widgets"], package.loaded["bookorbit_board_data"]
     local Api = package.loaded["bookorbit_api"]
     if not Catalog or not Store or not Widgets or not Widgets.W or not Data or not Api
-        or not Catalog.boardItemAction or not Catalog.boardRun or not Store.pages or not Data.build or not Api.catalogBooks then
+        or not Catalog.boardItemAction or not Catalog.boardRun or not Catalog.boardHeader or not Catalog.boardFooter
+        or not Widgets.W.hero or not Store.pages or not Data.build or not Api.catalogBooks then
         return false
     end
     if Catalog._substack_saved_articles then return true end
@@ -177,27 +258,23 @@ function Home.install()
             return saved
         end
     end
-    Widgets.SIG = Widgets.SIG or {}
-    Widgets.SIG.substack_saved = function()
-        local ok, articles = pcall(Bridge.library)
-        if not ok then return "unavailable" end
-        local parts = {}
-        for _, article in ipairs(articles) do parts[#parts + 1] = article.id .. ":" .. article.category end
-        return table.concat(parts, "|")
+    if Catalog.updatePageInfo then
+        local updatePageInfo = Catalog.updatePageInfo
+        Catalog.updatePageInfo = function(catalog, ...)
+            local result = updatePageInfo(catalog, ...)
+            Home.hideInheritedFooter(catalog)
+            return result
+        end
     end
-    Widgets.W.substack_saved = function(ctx, w, h)
-        local BoardUI, Metrics = require("bookorbit_board_ui"), require("bookorbit_board_metrics")
-        local ok, articles = pcall(Bridge.library)
-        articles = ok and articles or {}
-        local topics = {}; for _, article in ipairs(articles) do topics[article.category] = true end
-        local total = 0; for _ in pairs(topics) do total = total + 1 end
-        return BoardUI.vstack({ w = w, h = h, pad = Metrics.px(12) }, {
-            BoardUI.text(_(Home.TITLE), { s = 16, b = true, w = w - Metrics.px(24) }),
-            BoardUI.flex(0),
-            BoardUI.text(string.format(_("%d saved articles · %d topics"), #articles, total),
-                { s = 12, w = w - Metrics.px(24) }),
-        })
+    local originalHeader, originalFooter, originalHero = Catalog.boardHeader, Catalog.boardFooter, Widgets.W.hero
+    Catalog.boardHeader = function(catalog, data, width, mode, page_name)
+        return Home.header(catalog, originalHeader, data, width, mode, page_name)
     end
+    Catalog.boardFooter = function(catalog, width, page, mode)
+        if mode == "edit" then return originalFooter(catalog, width, page, mode) end
+        return Home.footer(catalog, width, page)
+    end
+    Widgets.W.hero = function(context, width, height) return Home.hero(originalHero, context, width, height) end
     return true
 end
 return Home

@@ -24,7 +24,7 @@ For optional checks against an installed BookOrbit snapshot (no settings require
 SUBSTACK_BOOKORBIT_PLUGIN=/path/to/bookorbit.koplugin python tests/run.py
 ```
 
-This also exercises the real board store and dense layout with the injected tile across 2/4/6 columns, every preset, and both orientations. The default test suite uses a simulated API contract for CI.
+This also exercises the real board store and dense layout with no grid changes across 2/4/6 columns, every preset, and both orientations. It also runs compact-control/arrow-label fit audits through the real BoardUI stack builders. The default test suite uses a simulated API contract for CI.
 
 ## Before a release
 

@@ -1,5 +1,13 @@
 # Release notes
 
+## v1.2.0-beta.3 — Compact Substack shortcuts and footer separation
+
+- Remove the full-width saved-articles tile and keep the original dashboard grid, tile positions, and sizes. Clean up the old tile if a custom layout retained it.
+- Add a small bookmark button in the existing header and a discreet Substack link inside Continue Reading’s existing bottom margin.
+- Give footer arrows separate side columns, with the page label and dots bounded in the center.
+- Prevent KOReader’s inherited menu footer from painting or intercepting taps over the custom dashboard; delegate normally in other views.
+- Add 140 geometry cases and fit audits using the originating Viwoods BookOrbit UI code, plus checks that every original grid position remains unchanged.
+
 ## v1.2.0-beta.2 — BookOrbit saved article home
 
 - Add a Substack Saved Articles tile to BookOrbit 2.x Home through a runtime adapter, preserving custom layout settings and installed BookOrbit files.

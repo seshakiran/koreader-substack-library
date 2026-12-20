@@ -19,7 +19,7 @@ DOCS = (
 )
 SOURCE = (
     ".gitignore", ".github/workflows/tests.yml", "LICENSE.txt", "tools/build.py", "tests/run.py",
-    "tests/stubs.lua", "tests/scenarios.lua", "tests/navigation.lua", "tests/bookorbit.lua", "tests/bookorbit_home.lua", "tests/requirements.txt",
+    "tests/stubs.lua", "tests/scenarios.lua", "tests/navigation.lua", "tests/bookorbit.lua", "tests/bookorbit_home.lua", "tests/bookorbit_compact.lua", "tests/requirements.txt",
 )
 
 

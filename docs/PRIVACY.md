@@ -37,9 +37,9 @@ Highlights/notes remain in KOReader metadata. EPUB export does not synchronize a
 
 ## BookOrbit dashboard adapter
 
-The optional adapter reads local saved-article metadata to display the Home tile and topics. It reads the existing BookOrbit export association IDs to suppress those articles in the device’s Recently Added views. Newer servers receive these IDs in an authenticated exclusion query; older servers return regular catalog pages for local filtering. No Substack cookie or annotation content is included in this query.
+The optional adapter reads local saved-article metadata to display compact header/Continue Reading shortcuts and topics. It reads the existing BookOrbit export association IDs to suppress those articles in the device’s Recently Added views. Newer servers receive these IDs in an authenticated exclusion query; older servers return regular catalog pages for local filtering. No Substack cookie or annotation content is included in this query.
 
-The tile opens the original local EPUB paths; it does not move or regenerate article files or sidecars. Local saved lists remain usable without a network connection. The adapter changes no server library locations and no BookOrbit website preferences. Existing private collection names are migrated through BookOrbit’s API.
+The saved list opens the original local EPUB paths; it does not move or regenerate article files or sidecars. Local saved lists remain usable without a network connection. The adapter changes no server library locations and no BookOrbit website preferences. Existing private collection names are migrated through BookOrbit’s API.
 
 ## Sign out or hand over the device
 
