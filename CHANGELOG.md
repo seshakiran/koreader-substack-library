@@ -1,5 +1,13 @@
 # Release notes
 
+## v1.2.0-beta.5 — Keep Also reading filled with books
+
+- Fix Books in Also reading becoming empty after several Substack reads: the server’s five-item mixed preview was being filtered without refilling displaced books.
+- Fetch a separate reading-book pool during the existing background Home refresh, excluding tracked articles before pagination. Cache it with the dashboard for offline use.
+- Keep the actual most-recent item in the Continue Reading hero and avoid duplicating a book hero in Also reading.
+- Preserve the last cached dashboard if the separate book fetch fails; keep exact filtered totals and the existing older-server pagination fallback.
+- Add regressions for an all-article preview, displaced older books, offline serialization, cache retention, destination isolation, hero deduplication and native API/data hook wiring.
+
 ## v1.2.0-beta.4 — Substack identity and separate reading tabs
 
 - Use a small Substack mark in the Home shortcut and Continue Reading link, and a persistent branded cover for recognized articles.

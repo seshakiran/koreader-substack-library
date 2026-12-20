@@ -129,8 +129,12 @@ local Catalog = {
 }
 local Store = { pages = function() return initial_pages, true end }
 local Widgets = { W = { hero = function() end } }
-local Data = { build = function() return { shelves = { ["recently-added"] = source, random = source } } end }
-local Api = { catalogBooks = original }
+local Data = { build = function(_, context)
+    local shelves = { ["recently-added"] = source, random = source }
+    for key,books in pairs(context and context.dashboard and context.dashboard.boardShelves or {}) do shelves[key]=books end
+    return { shelves=shelves,continue_reading=context and context.dashboard and context.dashboard.continueReading or {} }
+end }
+local Api = { catalogBooks = original, catalogDashboard = function() return {continueReading={unpack(source,1,5)}} end }
 package.loaded.bookorbit_catalog, package.loaded.bookorbit_board_store = Catalog, Store
 package.loaded.bookorbit_board_widgets, package.loaded.bookorbit_board_data, package.loaded.bookorbit_api = Widgets, Data, Api
 package.loaded.bookorbit_board_metrics = { px = function(n) return n end }
@@ -149,6 +153,12 @@ for _, cols in ipairs({ 2, 4, 6 }) do
 end
 local data = Data.build({ client = client })
 assert(#data.shelves["recently-added"] == 4 and #data.shelves.random == 7)
+local enrichedDashboard=assert(Api.catalogDashboard(client))
+assert(enrichedDashboard._substack_reading.total==4 and #enrichedDashboard.continueReading==5)
+local readingData=Data.build({client=client},{dashboard=enrichedDashboard})
+assert(#readingData.reading_books==4 and readingData.reading_books[1].id==10 and readingData.reading_books_total==4,
+    "Installed API and native data hooks must connect the refilled book pool to the renderer")
+assert(readingData.continue_reading[1].id==701,"The hero remains the actual most-recent item")
 local saved_page = Catalog.listSavedPage({ client = client }, query)
 assert(#saved_page.body.items == 4)
 assert(Widgets.W.substack_saved == nil, "No added dashboard tile may displace the original layout")

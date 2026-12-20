@@ -72,6 +72,16 @@ assert(Tabs.selected(cat,"also")=="books")
 widgets.W.also({d=data,menu=cat},300,180)
 assert(#captures.also.continue_reading==3 and captures.also.continue_reading[2].id==10 and captures.also.continue_reading[3].id==11)
 assert(#data.continue_reading==4,"Rendering a tab must not mutate the hero's reading list")
+-- Regression: recent Substack reads can occupy every slot in the server's
+-- five-item hero preview. Books farther down must still fill Also reading.
+local saturated={continue_reading={{id=701},{id=702},{id=703},{id=704},{id=705}},
+    reading_books={{id=20,title="Earlier book A"},{id=21,title="Earlier book B"}},
+    reading_books_total=2,counts={in_progress=7},shelves={}}
+widgets.W.also({d=saturated,menu=cat},300,180)
+assert(#captures.also.continue_reading==3 and captures.also.continue_reading[2].id==20,
+    "Books must be refilled beyond the five-item mixed Continue Reading preview")
+assert(#saturated.continue_reading==5 and saturated.continue_reading[1].id==701,
+    "Filling Also reading must preserve the hero's actual most-recent article")
 cat:boardRun({kind="substack-tab",section="also",tab="substack"})
 assert(cat.redraw==1 and Tabs.selected(cat,"also")=="substack")
 widgets.W.also({d=data,menu=cat},300,180)
@@ -114,6 +124,71 @@ Home.catalogPage(client,{sort="recently_read",readStatus="reading",_substack_tab
 assert(posted.excludeIds[1]==701 and posted._substack_tab==nil and posted.readStatus=="reading")
 Home.catalogPage(client,{sort="title"},function() error("All books must default to Books") end)
 assert(posted.excludeIds[1]==701)
+-- Dashboard fill happens in the existing background fetch, never a render.
+local heroPreview={{id=701},{id=702},{id=703},{id=704},{id=705}}
+local dashboard={continueReading=heroPreview,browseCounts={inProgress=8},boardShelves={random={{id=77}}}}
+local olderBooks={{id=20,title="Earlier A"},{id=21,title="Earlier B"},{id=22,title="Earlier C"}}
+local rootCalls,bookCalls=0,0
+local dashboardClient={server_url="https://books.example.org",username="reader"}
+local function rootFetch() rootCalls=rootCalls+1;return dashboard end
+function dashboardClient:request(method,path,query)
+    bookCalls=bookCalls+1
+    assert(method=="POST" and query.readStatus=="reading" and query.sort=="recently_read" and query.order=="desc")
+    assert(query.excludeIds[1]==701 and query._substack_tab==nil)
+    return {items=olderBooks,total=3}
+end
+local enriched=assert(Home.dashboardPage(dashboardClient,rootFetch,function() error("Modern server handles exclusions before its limit") end))
+assert(rootCalls==1 and bookCalls==1 and #enriched.continueReading==5)
+assert(enriched.continueReading==heroPreview and dashboard._substack_reading==nil,"Do not rewrite the original hero payload")
+assert(enriched._substack_reading.total==3 and #enriched._substack_reading.items==3)
+local context={dashboard=enriched,stale=true}
+local prepared,pool=Home.readingContext({client=dashboardClient},context)
+assert(pool.total==3 and prepared.stale and prepared.dashboard.boardShelves["_substack-reading-books"][1].id==20)
+assert(context.dashboard.boardShelves["_substack-reading-books"]==nil,"Preparing render data must not modify persisted cache")
+local cached=decode_json(encode_json(enriched))
+local cachedContext,cachedPool=Home.readingContext({client=dashboardClient},{dashboard=cached,stale=true})
+assert(cachedPool and #cachedPool.items==3,"Filled book pool survives cache serialization and an offline reopen")
+local callsBefore=bookCalls
+assert(#Tabs.alsoBooks({continue_reading=heroPreview,reading_books=cachedPool.items},Bridge.exportedIds())==3)
+assert(bookCalls==callsBefore,"Rendering a filled cached pool performs no HTTP requests")
+local duplicateHero=Tabs.alsoBooks({continue_reading={{id=20}},reading_books=olderBooks},Bridge.exportedIds())
+assert(#duplicateHero==2 and duplicateHero[1].id==21,"A book already in the hero is not duplicated in Also reading")
+local _,foreignPool=Home.readingContext({client={server_url="https://other.example.org",username="reader"}},context)
+assert(foreignPool==nil,"A different BookOrbit destination cannot reuse the separate pool")
+local realRequest=dashboardClient.request
+dashboardClient.request=function() return nil,503 end
+local failed,err=Home.dashboardPage(dashboardClient,rootFetch,function() error("No unfiltered fallback on server error") end)
+assert(failed==nil and err==503,"Failed book refresh must not replace a cached reading pool with an empty result")
+-- Exercise the installed catalog's real failure/cache path when available.
+if bookorbit_reference then
+    put("bookorbit_dashboard_sections",{})
+    local Dashboard=dofile(bookorbit_reference.."/bookorbit_catalog_dashboard.lua")
+    local catalog=setmetatable({settings={catalog_dashboard_cache=cached},title="BookOrbit",
+        client={catalogDashboard=function() return Home.dashboardPage(dashboardClient,rootFetch,function() error("No unfiltered request") end) end},
+        fetch=function(_,_,fn) return fn() end},{__index=Dashboard})
+    local _,retained=catalog:dashboardRootFetch()
+    assert(retained.stale and retained.dashboard._substack_reading.items[1].id==20,
+        "Installed BookOrbit retains its filled offline reading pool after a refresh error")
+end
+dashboardClient.request=realRequest
+-- Old servers still fetch beyond a first page containing only articles.
+put("bookorbit_capabilities",{supports=function() return false end})
+local manyIds,manyList={},{}
+for i=1,120 do manyIds[i]=true;manyList[i]=i end
+Bridge.exportedIds=function() return manyIds,manyList end
+local legacyCalls=0
+local function legacyBooks(_,query)
+    legacyCalls=legacyCalls+1
+    local body={items={},total=123,hasNext=query.page==1}
+    for i=(query.page-1)*100+1,math.min(query.page*100,123) do body.items[#body.items+1]={id=i} end
+    return body
+end
+local legacy=assert(Home.dashboardPage(dashboardClient,rootFetch,legacyBooks))
+assert(legacyCalls==2 and legacy._substack_reading.total==3 and legacy._substack_reading.items[1].id==121)
+Bridge.exportedIds=function() return {},{} end
+local untouched=Home.dashboardPage(dashboardClient,rootFetch,function() error("No extra request without Substack exports") end)
+assert(untouched==dashboard)
+print("PASS  Saturated five-article preview refills older books; hero, exact totals, offline cache and failure retention stay intact")
 for name,prev in pairs(saved) do package.loaded[name]=prev[1] end
 Bridge.library,Bridge.exportedIds=old_library,old_ids
 print("PASS  Books-default reading/Discover tabs, local article paging/search, branded covers, original EPUB dispatch and API isolation")

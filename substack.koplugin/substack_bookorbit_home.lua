@@ -120,6 +120,39 @@ function Home.catalogPage(client, params, original)
     end
     return Home.legacyPage(client, params, ids, original)
 end
+-- The server's Continue Reading preview contains only five mixed entries.
+-- Fetch books separately with exclusions applied BEFORE pagination, retaining
+-- that preview for the hero. The entire enriched response is cached by
+-- BookOrbit, so rendering and tab switches never start network work.
+local READING_SHELF = "_substack-reading-books"
+function Home.readingScope(client)
+    return tostring(client and client.server_url or "") .. "\n" .. tostring(client and client.username or "")
+end
+function Home.dashboardPage(client, original, originalBooks)
+    local body, err = original(client)
+    if type(body) ~= "table" or type(body.continueReading) ~= "table" then return body, err end
+    local _, ids = Bridge.exportedIds(client)
+    if #ids == 0 then return body, err end
+    local books, why = Home.catalogPage(client, {
+        sort = "recently_read", readStatus = "reading", order = "desc", page = 1, size = 12, _substack_tab = "books",
+    }, originalBooks)
+    -- Do not cache a fresh dashboard with a failed/empty substitute for the
+    -- reading pool. The catalog's normal failure path retains its last cache.
+    if type(books) ~= "table" or type(books.items) ~= "table" then return nil, why or "Invalid reading list response" end
+    local out = copy(body)
+    out._substack_reading = { items = books.items, total = books.total, scope = Home.readingScope(client) }
+    return out
+end
+function Home.readingContext(catalog, context)
+    local body = context and context.dashboard
+    local pool = body and body._substack_reading
+    if type(pool) ~= "table" or type(pool.items) ~= "table" or pool.scope ~= Home.readingScope(catalog.client) then return context end
+    local prepared = copy(context)
+    prepared.dashboard = copy(body)
+    prepared.dashboard.boardShelves = copy(body.boardShelves)
+    prepared.dashboard.boardShelves[READING_SHELF] = pool.items
+    return prepared, pool
+end
 function Home.pages(pages, cols)
     local result = {}
     for index, page in ipairs(pages or {}) do
@@ -246,8 +279,13 @@ function Home.install()
         return runAction(self, action, ...)
     end
     local originalBuild = Data.build
-    Data.build = function(catalog, ...)
-        local data = originalBuild(catalog, ...)
+    Data.build = function(catalog, context, ...)
+        local prepared, pool = Home.readingContext(catalog, context)
+        local data = originalBuild(catalog, prepared, ...)
+        if pool then
+            data.reading_books = data.shelves[READING_SHELF] or {}
+            data.reading_books_total = tonumber(pool.total)
+        end
         Tabs.mark(data, catalog.client)
         local ids = Bridge.exportedIds(catalog.client)
         for name, books in pairs(data.shelves or {}) do
@@ -262,6 +300,10 @@ function Home.install()
     end
     local originalCatalogBooks = Api.catalogBooks
     Api.catalogBooks = function(client, params) return Home.catalogPage(client, params, originalCatalogBooks) end
+    if Api.catalogDashboard then
+        local originalDashboard = Api.catalogDashboard
+        Api.catalogDashboard = function(client) return Home.dashboardPage(client, originalDashboard, originalCatalogBooks) end
+    end
     -- Protect pages cached before this adapter was installed, including offline opens.
     if Catalog.listSavedPage then
         local savedPage = Catalog.listSavedPage

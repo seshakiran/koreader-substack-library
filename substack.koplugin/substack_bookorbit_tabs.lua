@@ -86,6 +86,19 @@ function Tabs.sectionHeader(width, section, selected)
         B.hit(B.text(_("All ›"), { s = 11, b = true }), { kind = "substack-list", section = section, tab = selected }),
     })
 end
+function Tabs.alsoBooks(data, ids)
+    if type(data.reading_books) ~= "table" then
+        return Tabs.booksOnly({ unpack(data.continue_reading or {}, 2) }, ids)
+    end
+    local result = {}
+    local lead = data.continue_reading and data.continue_reading[1]
+    for _i, book in ipairs(Tabs.booksOnly(data.reading_books, ids)) do
+        -- The native Also reading widget omits the hero. Skip by ID only,
+        -- so an article hero does not accidentally consume the first book.
+        if not lead or tonumber(book.id) ~= tonumber(lead.id) then result[#result+1] = book end
+    end
+    return result
+end
 function Tabs.section(original, context, width, height, section, props, item)
     local B, M = parts()
     local catalog = context.menu
@@ -95,10 +108,11 @@ function Tabs.section(original, context, width, height, section, props, item)
     ctx.d = data
     local ids = Bridge.exportedIds(catalog.client)
     if section == "also" then
-        local books = tab == "substack" and Tabs.articles(catalog, context.d) or Tabs.booksOnly({ unpack(context.d.continue_reading, 2) }, ids)
+        local books = tab == "substack" and Tabs.articles(catalog, context.d) or Tabs.alsoBooks(context.d, ids)
         data.continue_reading = { context.d.continue_reading[1] or {} }
         for _i, b in ipairs(books) do data.continue_reading[#data.continue_reading + 1] = b end
-        data.counts = copy(data.counts); data.counts.in_progress = #books
+        data.counts = copy(data.counts)
+        data.counts.in_progress = tab == "books" and (context.d.reading_books_total or #books) or #books
     else
         local Store = require("bookorbit_board_store")
         local key = Store.shelfKey(props)
