@@ -16,3 +16,6 @@ substack_current_post/
 *.log
 *.zip
 .env*
+
+substack_bookorbit.json*
+*.annotations-test

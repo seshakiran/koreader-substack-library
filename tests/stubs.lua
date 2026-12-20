@@ -128,6 +128,9 @@ function Widget:new(opts)
 end
 m["ui/widget/container/widgetcontainer"] = Widget
 m["ui/widget/container/inputcontainer"] = Widget
+m["ui/event"] = {
+    new = function(_, name, ...) return { handler = "on" .. name, args = { ... } } end,
+}
 m["ui/geometry"] = Widget
 m["ui/gesturerange"] = Widget
 -- KOReader places modal windows above every ordinary dialog, regardless of
@@ -153,6 +156,12 @@ m["ui/uimanager"] = {
             end
         end
         current()
+    end,
+    scheduleIn = function() end,
+    broadcastEvent = function(_, event)
+        if active_plugin and active_plugin[event.handler] then
+            active_plugin[event.handler](active_plugin, unpack(event.args))
+        end
     end,
     setDirty = function() end,
     forceRePaint = function() end,
@@ -228,7 +237,7 @@ m["ui/widget/textboxwidget"] = Text
 m["ui/widget/iconwidget"] = Text
 m.dispatcher = {
     registerAction = function(_, id, spec)
-        assert(id == "substack_open" and spec.general)
+        assert((id == "substack_open" or id == "substack_save_bookorbit") and spec.general)
     end,
 }
 -- Exercise the plugin's actual transport logic against a simulated TLS peer.

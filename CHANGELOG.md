@@ -1,5 +1,18 @@
 # Release notes
 
+## v1.2.0-beta.1 — Substack Library fork
+
+- Return Android Back, the file-browser button, and a Tools action to the same Substack list after KOReader closes and saves the article.
+- Add previous/next article actions for the current reading list.
+- Keep stable local EPUBs, sources, and images. Preserve sidecars and reuse existing EPUBs rather than rebuilding them.
+- Add a Library tab and hold actions for offline saving. Restore the last list, publication, and page.
+- Add a BookOrbit section, reading action, and gesture action. Reuse Kindle Fetch's upload queue and organize confirmed uploads into private Substack/topic collections.
+- Add local category inference, manual overrides, and categorization retry without re-upload. Automatic saving on open can be disabled.
+- Add deferred navigation, offline retention, sidecar ordering, topic, queue, and private collection regression scenarios.
+- Preserve attribution to amanattar and anserina, original MIT notices, and upstream Git history.
+
+Validation uses Lua 5.1 simulations with real SQLite, ZIP/XML, and file checks. Physical-device reading/highlight behavior and live BookOrbit export still require verification.
+
 ## v1.1.0-beta.3
 
 - Fixed the ☰ menu opening behind the feed and appearing only after leaving Substack.

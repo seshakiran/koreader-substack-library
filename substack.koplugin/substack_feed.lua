@@ -18,8 +18,8 @@ local Feed = InputContainer:extend({
     stop_events_propagation = true,
 })
 local black, white, muted = BB.COLOR_BLACK, BB.COLOR_WHITE, BB.COLOR_DARK_GRAY
-local tabs = { _("Inbox"), _("Saved"), _("Following") }
-local modes = { "inbox", "saved", "following" }
+local tabs = { _("Inbox"), _("Saved"), _("Following"), _("Library") }
+local modes = { "inbox", "saved", "following", "downloads" }
 local function int(n)
     return math.floor(n + 0.5)
 end
@@ -51,6 +51,7 @@ function Feed:refresh()
     end
 end
 function Feed:onCloseWidget()
+    self.owner:rememberFeed(self)
     self.closed = true
     if self.owner.feed == self then
         self.owner.feed = nil
@@ -154,7 +155,7 @@ function Feed:paintTo(bb, ox, oy)
         self:onFeedBack()
     end)
     label(
-        self.mode == "downloads" and _("Downloads") or self.pub and self.pub.name or "Substack",
+        self.mode == "downloads" and _("Local library") or self.pub and self.pub.name or "Substack",
         head,
         0,
         W - 3 * head,
@@ -173,10 +174,11 @@ function Feed:paintTo(bb, ox, oy)
     local selected = self.mode == "inbox" and 1
         or self.mode == "saved" and 2
         or self.mode == "following" and 3
+        or self.mode == "downloads" and 4
         or 0
     for i, tab in ipairs(tabs) do
-        local x = pad + int(width * (i - 1) / 3)
-        local w = pad + int(width * i / 3) - x
+        local x = pad + int(width * (i - 1) / #tabs)
+        local w = pad + int(width * i / #tabs) - x
         if i == selected then
             rect(x, head, w, tabH, black)
         end
@@ -270,7 +272,7 @@ function Feed:paintTo(bb, ox, oy)
             hit(0, y, W, h, function()
                 self.owner:openPost(self, row)
             end, function()
-                self.owner:forget(self, row)
+                self.owner:articleActions(self, row)
             end)
         end
         rect(pad, y + h - scale(1), width, scale(1), fg)

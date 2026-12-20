@@ -125,15 +125,18 @@ def run():
         db = sqlite3.connect(":memory:", isolation_level=None)
         lua.execute((ROOT / "tests" / "stubs.lua").read_bytes())
         lua.execute((ROOT / "tests" / "scenarios.lua").read_bytes())
+        lua.execute((ROOT / "tests" / "navigation.lua").read_bytes())
+        lua.execute((ROOT / "tests" / "bookorbit.lua").read_bytes())
         assert not db.execute("SELECT 1 FROM posts").fetchall()
         assert not db.execute("SELECT 1 FROM images").fetchall()
-        assert not list(Path(tmp).glob("substack_native/post-*.epub*"))
+        assert list(Path(tmp).glob("substack_native/post-*.epub"))
+        assert not list(Path(tmp).glob("substack_native/*.part"))
         db.close()
     pages = [validate(book) for book in books]
     assert b"A walk before breakfast" in pages[0]
     assert any(b"images/i1.png" in page for page in pages)
     assert any(b"Old article" in page for page in pages)
-    print(f"PASS  {len(books)} EPUBs, XML, links, image bytes, SQLite and file cleanup")
+    print(f"PASS  {len(books)} EPUBs, XML, links, image bytes, SQLite and persistent article storage")
 
 
 if __name__ == "__main__":

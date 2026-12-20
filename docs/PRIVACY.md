@@ -1,36 +1,44 @@
 # Local data and privacy
 
-## Account access
+The plugin reads `substack_cookie.txt` from KOReader's settings directory. This plain-text session value may grant access to your Substack account. Never commit it, send it in chat, or share a device backup containing it.
 
-The plugin reads your session from a local plain-text file when you open the feed. Anyone with access to that file may be able to use your account. Keep it out of cloud-synced folders, version control, screen recordings, chat and bug reports. Never provide a password to this plugin.
+Substack requests use the inherited HTTPS client and its destination checks. Image requests do not carry the session cookie. No analytics or maintainer account server is used.
 
-The plugin requests lists and articles from the unofficial HTTPS API on `substack.com` and publication subdomains. It checks the certificate chain with KOReader’s CA bundle and checks the DNS name. It does not follow redirects on signed-in requests. Substack receives your session and normal request information. If the service changes, a request may fail.
+## Data retained on your reader
 
-Optional image requests go to allowed Substack, Substack CDN or Substack post-media hosts. Image requests carry no session cookie. They can still disclose your IP address and the resource being requested. Blocking images affects new downloads. Embedded links open only when you choose to follow them, subject to KOReader’s own behavior.
-
-**Offline mode** prevents this plugin from requesting data. It does not switch off the device radio or affect other plugins. Reading normally does not require any traffic to the maintainer. The plugin has no update service or analytics.
-
-## Files on the device
-
-Paths below are relative to the KOReader **settings** directory. On a typical Kindle this is `koreader/settings/`.
+Paths below are relative to KOReader's settings directory.
 
 | Path | Purpose |
 | --- | --- |
-| `substack_cookie.txt` | Session value you supplied. Remove it with KOReader closed to disconnect locally. |
-| `substack_settings.json` | Local preferences and favourite publication IDs. Older versions could also store a cookie here. On opening the feed this edition attempts to remove that legacy field. Treat prior backups as sensitive. |
-| `substack_inbox_cache.json`, `substack_saved_cache.json`, `substack_subscriptions_cache.json` | Cached lists. New lists retain selected metadata. Older lists may contain more data. |
-| `substack_pub_posts_cache/` | Lists for individual publications. |
-| `substack_cache.sqlite3` | Locally retained text, article metadata and images. The database can also have temporary SQLite journal files. |
-| `substack_native/` | Temporary `post-*.epub` files, incomplete `.part` files and potentially valuable KOReader reading metadata. Reserve this folder for the plugin. |
-| `substack_current_post/` | Possible leftovers from the old reader. Review privately after migration. |
+| `substack_cookie.txt` | Your Substack session, read when opening the feed. |
+| `substack_settings.json` | Preferences, favourites, last list/publication/page, automatic BookOrbit saving. |
+| `substack_*_cache.json`, `substack_pub_posts_cache/` | Selected list metadata for offline browsing. |
+| `substack_cache.sqlite3` | Saved article text, metadata, and images. SQLite may create journal files. |
+| `substack_native/post-*.epub` | Persistent article EPUBs; keep the same paths to preserve reading state and highlight targets. |
+| `substack_native/*.sdr/` | Possible KOReader annotations and reading positions, depending on your metadata settings. |
+| `substack_bookorbit.json` | BookOrbit destination/account binding, article path, topic, upload book ID, and categorization status. Contains no login token or Substack session. |
+| `kindlefetch_bookorbit.json` | Managed by Kindle Fetch, not this plugin: its BookOrbit native session and durable upload queue. Treat as sensitive. |
 
-**Exclude from statistics** is on by default. While on, opening a plugin article skips tracking in KOReader’s built-in Reading statistics plugin. The switch does not delete existing entries, change the global tracking preference or control third-party trackers.
+Normal article close/reload and feed cleanup no longer delete completed EPUBs. The cleanup sweep removes only incomplete `.epub.part` writes. Individual removal and clearing the offline cache remove article files after confirmation but leave KOReader annotations in place. An edited article downloaded later may change highlight locations.
 
-KOReader itself can keep highlights, progress, sidecars, reading statistics, caches and history outside this directory, depending on its settings. Closing an article and clearing downloads are **not** secure erasure.
+KOReader can store reading metadata elsewhere, depending on its configured metadata location. Preserve that metadata with your articles. Local deletion is not secure erasure.
 
-## Changing accounts or handing over the device
+## Optional BookOrbit transfer
 
-1. Close the article and choose **Substack Reader → ☰ → Clear offline cache**. This also removes any downloaded posts that are no longer in a feed.
-2. Exit KOReader. Remove `substack_cookie.txt`. For a fresh start, remove `substack_settings.json` as well. Check old backups and any legacy folder privately.
-3. Back up any annotations you want to keep before removing reading data. Check KOReader’s configured metadata storage too.
-4. If a session file was exposed, use Substack’s account controls or contact Substack support to invalidate the session. Deleting a local file cannot revoke a remote session.
+When Kindle Fetch has a configured BookOrbit upload account/library, automatic saving on article open defaults to on. Disable it in **Substack Reader → ☰ → BookOrbit**. Manual saving is available inside articles, via list actions, and as a gesture action.
+
+The existing Kindle Fetch uploader sends the saved EPUB and embedded images to your configured BookOrbit server. The bridge creates private Substack and topic collections and adds the confirmed uploaded book to them. It never sends Substack session cookies to BookOrbit or to a classifier. It does not reuse public/shared collections for private articles.
+
+Category inference uses local keyword rules. There is no remote AI service. Choosing another topic changes collection membership; it does not intentionally re-upload the file. The bridge stores no BookOrbit password or token and leaves native session renewal to Kindle Fetch.
+
+Substack's **Offline mode** blocks Substack requests only. Kindle Fetch's already queued BookOrbit transfers have their own network lifecycle. Disable Wi-Fi to stop all transfers.
+
+Highlights/notes remain in KOReader metadata. EPUB export does not synchronize annotations with BookOrbit or other devices.
+
+## Sign out or hand over the device
+
+1. Disable automatic BookOrbit saving and review pending jobs in Kindle Fetch before removing files they reference.
+2. Back up your EPUBs and annotations privately. Clear local Substack downloads if desired.
+3. Exit KOReader and remove `substack_cookie.txt` to sign out locally. Check legacy settings and backups too.
+4. Review BookOrbit's uploaded copies/collections separately; local cleanup does not remove server copies.
+5. If a session was exposed, revoke it through the relevant service. Removing a local file does not revoke a remote session.

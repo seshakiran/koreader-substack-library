@@ -4,6 +4,7 @@ local util = require("util")
 local DataStorage = require("datastorage")
 local ffiutil = require("ffi/util")
 local Utils = require("substack_utils")
+local Topics = require("substack_topics")
 local Native = {}
 
 local function xml(s)
@@ -41,30 +42,26 @@ function Native.owns(path)
     return name and name:match("^post%-[%w_%-]+%.epub$") and base == folder()
 end
 
--- Only files we generated in this private directory, never books or .sdr annotations.
+function Native.path(post)
+    local p = post.post or post
+    return folder() .. "/post-" .. assert(Native.key(p)) .. ".epub"
+end
+
+-- Explicit removal touches only our EPUB, never KOReader .sdr metadata.
 function Native.remove(path)
-    if not Native.owns(path) then
-        return
-    end
-    if lfs.attributes(path, "mode") == "file" then
-        os.remove(path)
+    if Native.owns(path) and lfs.attributes(path, "mode") == "file" then
+        assert(os.remove(path))
     end
 end
 
-function Native.sweep(current)
+-- Interrupted archive writes are disposable. Completed EPUBs are a library,
+-- including older files at the same paths, so highlights keep their targets.
+function Native.sweep()
     local dir = folder()
-    if not lfs.attributes(dir) then
-        return
-    end
+    if not lfs.attributes(dir) then return end
     for name in lfs.dir(dir) do
-        local path = dir .. "/" .. name
-        if path ~= current then
-            if Native.owns(path) then
-                require("readhistory"):removeItemByPath(path)
-                Native.remove(path)
-            elseif name:match("^post%-[%w_%-]+%.epub%.part$") then
-                os.remove(path)
-            end
+        if name:match("^post%-[%w_%-]+%.epub%.part$") then
+            os.remove(dir .. "/" .. name)
         end
     end
 end
@@ -305,7 +302,9 @@ pre {white-space:pre-wrap;} h2,h3 {page-break-after:avoid;}
                 .. xml(publication)
                 .. [[</dc:publisher><dc:language>]]
                 .. xml(m.language or p.language or "en")
-                .. [[</dc:language></metadata><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="post" href="article.xhtml" media-type="application/xhtml+xml"/>]]
+                .. [[</dc:language><dc:subject>Substack</dc:subject><dc:subject>]]
+                .. xml(Topics.infer(record))
+                .. [[</dc:subject></metadata><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="post" href="article.xhtml" media-type="application/xhtml+xml"/>]]
                 .. table.concat(manifest)
                 .. [[</manifest><spine toc="ncx"><itemref idref="post"/></spine></package>]]
         )

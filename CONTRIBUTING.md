@@ -23,9 +23,10 @@ The packaging script uses Python’s standard library. It reads the version from
 - Test **Tools → Substack Reader → Open sample article** on a clean KOReader installation with no other third-party plugins.
 - Tap **☰** while the feed is open. Check **Post limit → Cancel**, reopen the menu and close it. No dialog should remain after leaving the feed. Repeat in landscape.
 - With KOReader statistics enabled, read the sample long enough to exceed your minimum page time. Close it and verify it added no statistics. Check that a regular book still counts. Turn **Exclude from statistics** off and reopen the sample to check opt-in tracking. Restore the default and verify earlier totals remain intact.
-- On a device you control, connect a test account. Open a post from each tab, check a heading, highlight text and close to the file browser.
-- Reopen from Downloads offline. Check that the temporary EPUB disappears on close and that a normal book remains unchanged.
+- On a device you control, connect a test account. Open a post from each tab, check a heading, highlight text, add a note, use Back to return to the list, open a second article, then reopen the first and check the saved annotations.
+- Reopen from Library offline. Check that the EPUB remains at the same path on close, highlights and reading position survive, Back returns to the same list, and a normal book remains unchanged.
 - Verify a failed refresh preserves a previously cached list. Check single removal, clearing all downloads and a restart.
+- Test optional BookOrbit saving with a configured Kindle Fetch account: automatic/manual save, private root/topic collections, offline enqueue, duplicate save, category override, and interrupted categorization. Do not publish device settings.
 - Record the hardware, KOReader version and results in the release notes. Keep any unverified platform marked as such.
 - Review the archive contents and preserve the [license](LICENSE.txt) and [upstream credits](CREDITS.md). Attach the installer and checksums to a release. The source project can be hosted on GitHub or Codeberg.
 

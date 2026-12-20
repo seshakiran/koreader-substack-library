@@ -1,4 +1,5 @@
 local UIManager = require("ui/uimanager")
+local Event = require("ui/event")
 local Widget = require("ui/widget/container/widgetcontainer")
 local Dispatcher = require("dispatcher")
 local Network = require("ui/network/manager")
@@ -14,11 +15,18 @@ local API = require("substack_api")
 local DB = require("substack_db")
 local Utils = require("substack_utils")
 local Native = require("substack_native")
+local BookOrbit = require("substack_bookorbit")
+local Topics = require("substack_topics")
 local Feed = require("substack_feed")
 local _ = require("gettext")
 local Substack = Widget:extend({ name = "substack" })
 local TITLE = _("Substack Reader")
 local last = { mode = "inbox", page = 1 }
+local reading = { rows = {} }
+local function resumeBookOrbit()
+    local ok = pcall(BookOrbit.resume)
+    if not ok then require("logger").warn("Substack: BookOrbit resume failed") end
+end
 
 local function message(text)
     UIManager:show(Info:new({ text = text, timeout = 4 }))
@@ -40,19 +48,46 @@ function Substack:onDispatcherRegisterActions()
         "substack_open",
         { category = "none", event = "SubstackOpen", title = TITLE, general = true }
     )
+    Dispatcher:registerAction("substack_save_bookorbit", {
+        category = "none", event = "SubstackSaveBookOrbit", title = _("Save Substack article to BookOrbit"), general = true,
+    })
 end
 function Substack:init()
     self:onDispatcherRegisterActions()
     self.ui.menu:registerToMainMenu(self)
+    UIManager:nextTick(resumeBookOrbit)
 end
 function Substack:addToMainMenu(items)
+    local article = self.article or Native.owns(self.ui.document and self.ui.document.file)
     items.substack = {
-        text = TITLE,
+        text = article and _("Back to Substack list") or TITLE,
         sorting_hint = "tools",
         callback = function()
             self:onSubstackMain()
         end,
     }
+    if article then
+        items.substack_bookorbit = {
+            text = _("Save to BookOrbit"), sorting_hint = "tools",
+            callback = function() self:bookOrbitOptions(self.article) end,
+        }
+        for _, item in ipairs({ { "previous", -1, _("Previous Substack article") }, { "next", 1, _("Next Substack article") } }) do
+            local direction = item[2]
+            items["substack_" .. item[1]] = {
+                text = item[3], sorting_hint = "tools",
+                enabled_func = function()
+                    return self:adjacentRow(direction) ~= nil
+                end,
+                callback = function() self:moveArticle(direction) end,
+            }
+        end
+    end
+end
+function Substack:onSubstackResume()
+    if not self.ui.document then
+        self:onSubstackMain()
+        return true
+    end
 end
 function Substack:onSubstackOpen()
     self:onSubstackMain()
@@ -78,6 +113,15 @@ function Substack:connect()
     if self.settings.cookie ~= nil then
         self.settings.cookie = nil
         self:save()
+    end
+    local saved = self.settings.last_feed
+    if type(saved) == "table" and ({ inbox = true, saved = true, following = true, downloads = true })[saved.mode] then
+        last = { mode = saved.mode, page = math.max(1, math.floor(tonumber(saved.page) or 1)) }
+        if type(saved.pub) == "table" and type(saved.pub.subdomain) == "string"
+            and saved.pub.subdomain:match("^[%w%-]+$") then
+            last.pub = saved.pub
+        end
+        last.followPage = tonumber(saved.followPage)
     end
     self.api = API:new(Utils.read_txt(dir .. "/substack_cookie.txt"))
     self.db = DB:new(dir .. "/substack_cache.sqlite3")
@@ -116,45 +160,150 @@ function Substack:onDocSettingsLoad(_, document)
     stats.initData = skipArticleStats
 end
 
--- Only the article instance gets a modified return path. Do not change the
--- ReaderUI class, another book's navigation, or the user's last directory.
+-- Scope navigation to this ReaderUI instance. Closing/switching a document
+-- always goes through KOReader so highlights and reading position flush first.
 function Substack:onReaderReady()
     local ui = self.ui
     local path = ui.document and ui.document.file
-    if not Native.owns(path) then
-        return
-    end
+    if not Native.owns(path) then return end
     self.article = path
+    UIManager:nextTick(function()
+        local settings = Utils.readJSON(DataStorage:getSettingsDir() .. "/substack_settings.json") or {}
+        if settings.bookorbit_auto ~= false then pcall(BookOrbit.enqueue, path) end
+    end)
     local original = ui.showFileManager
     ui.showFileManager = function(reader, file, ...)
-        if file == path then
-            reader:setLastDirForFileBrowser(FileManagerUtil.getHomeFolder())
-            return original(reader, nil, ...)
+        if file ~= nil and file ~= path then
+            return original(reader, file, ...)
         end
-        return original(reader, file, ...)
+        reader:setLastDirForFileBrowser(FileManagerUtil.getHomeFolder())
+        local result = original(reader, nil, ...)
+        -- FileManager has its own fresh plugin instance. Never show a feed
+        -- owned by a ReaderUI that has already been torn down.
+        UIManager:nextTick(function()
+            UIManager:broadcastEvent(Event:new("SubstackResume"))
+        end)
+        return result
+    end
+    if ui.back then
+        ui.back.onBack = function() return self:returnToList() end
     end
 end
+
+function Substack:returnToList()
+    if self.returning then return true end
+    self.returning = true
+    local ui, path = self.ui, self.article
+    if ui.menu.onTapCloseMenu then ui.menu:onTapCloseMenu() end
+    UIManager:nextTick(function()
+        ui:onClose()
+        ui:showFileManager(path)
+    end)
+    return true
+end
+
+function Substack:adjacentRow(direction)
+    if not reading.index then return end
+    return reading.rows[reading.index + direction]
+end
+
+function Substack:moveArticle(direction)
+    local row = self:adjacentRow(direction)
+    if not row then return end
+    if not pcall(self.connect, self) then
+        message(_("Cannot open Substack storage."))
+        return
+    end
+    local path, err = self:busy({}, _("Opening article…"), function() return self:prepare(row) end)
+    if not path then
+        message(err or _("Unable to open article."))
+        return
+    end
+    reading.index = reading.index + direction
+    if self.ui.menu.onTapCloseMenu then self.ui.menu:onTapCloseMenu() end
+    UIManager:nextTick(function()
+        FileManagerUtil.openFile(self.ui, path, nil, true)
+    end)
+end
+
+function Substack:onNetworkConnected() resumeBookOrbit() end
+function Substack:onResume() resumeBookOrbit() end
+
+function Substack:onSubstackSaveBookOrbit()
+    if not self.article then message(_("Open a Substack article first.")); return end
+    self:saveToBookOrbit(self.article)
+end
+function Substack:saveToBookOrbit(path, category)
+    local ok, item, err = pcall(BookOrbit.enqueue, path, category)
+    if not ok then message(_("Could not queue this article. Check Kindle Fetch BookOrbit settings.")); return end
+    message(item and (item.state == "saved" and _("Saved in BookOrbit · ") .. item.category
+        or _("Queued for BookOrbit · ") .. item.category) or err or _("Could not save to BookOrbit."))
+end
+function Substack:bookOrbitOptions(path)
+    local file = DataStorage:getSettingsDir() .. "/substack_settings.json"
+    local settings = Utils.readJSON(file) or {}
+    local dialog
+    local function action(text, fn)
+        return { { text = text, callback = function() UIManager:close(dialog); fn() end } }
+    end
+    local buttons = {}
+    if path then
+        buttons[#buttons + 1] = action(_("Save to BookOrbit · ") .. BookOrbit.category(path), function()
+            self:saveToBookOrbit(path)
+        end)
+        buttons[#buttons + 1] = action(_("Choose BookOrbit category"), function()
+            local chooser
+            local choices = {}
+            for _, name in ipairs(Topics.list()) do
+                local category = name
+                choices[#choices + 1] = { { text = category, callback = function()
+                    UIManager:close(chooser)
+                    self:saveToBookOrbit(path, category)
+                end } }
+            end
+            choices[#choices + 1] = { { text = _("Cancel"), callback = function() UIManager:close(chooser) end } }
+            chooser = Dialog:new({ modal = true, title = _("BookOrbit category"), buttons = choices })
+            UIManager:show(chooser)
+        end)
+        buttons[#buttons + 1] = action(_("Transfer status"), function()
+            local item, err = BookOrbit.status(path)
+            message(item and (item.state .. " · " .. item.category .. (item.error and "\n" .. item.error or ""))
+                or err or _("This article has not been sent to BookOrbit."))
+        end)
+    end
+    buttons[#buttons + 1] = action(_("Save automatically on open") .. " · " .. (settings.bookorbit_auto ~= false and _("On") or _("Off")), function()
+        settings.bookorbit_auto = settings.bookorbit_auto == false
+        if not Utils.saveJSON(file, settings) then message(_("Could not save Substack settings.")) end
+        if self.settings then self.settings.bookorbit_auto = settings.bookorbit_auto end
+    end)
+    buttons[#buttons + 1] = action(_("About BookOrbit saving"), function()
+        message(_("Uses Kindle Fetch's configured BookOrbit account and library. Saved articles appear in private Substack and topic collections. Categories use local keywords; choose a category to override. Manage uploads and sign-in in Kindle Fetch settings."))
+    end)
+    buttons[#buttons + 1] = action(_("Close"), function() end)
+    dialog = Dialog:new({ modal = true, title = _("Substack → BookOrbit"), buttons = buttons })
+    UIManager:show(dialog)
+end
+
+function Substack:rememberFeed(feed)
+    last = { mode = feed.mode, pub = feed.pub, page = feed.page, followPage = feed.followPage }
+    if self.settings then
+        self.settings.last_feed = last
+        self:save()
+    end
+end
+
 function Substack:onPreserveCurrentSession()
     self.reloading = true
 end
 function Substack:onCloseDocument()
-    if self.article and not self.reloading then
-        self.ui:setLastDirForFileBrowser(FileManagerUtil.getHomeFolder())
-        require("readhistory"):removeItemByPath(self.article)
-        self.finished = self.article
-    end
+    -- EPUBs and KOReader sidecars are permanent until explicitly removed.
 end
 function Substack:onCloseWidget()
-    -- KOReader has closed the document and flushed the sidecar at this point.
-    if self.finished then
-        Native.remove(self.finished)
-    end
-    if self.feed and not self.feed.closed then
-        UIManager:close(self.feed)
-    end
+    if self.feed and not self.feed.closed then UIManager:close(self.feed) end
     self.api = nil
 end
 function Substack:onSubstackMain()
+    if self.article then return self:returnToList() end
     if self.feed and not self.feed.closed then
         return
     end
@@ -166,6 +315,7 @@ function Substack:onSubstackMain()
     pcall(Native.sweep, current)
     local feed = Feed:new({ owner = self })
     self.feed = feed
+    feed.followPage = last.followPage
     UIManager:show(feed)
     self:loadFeed(feed, last.mode, last.pub, false, last.page, true)
 end
@@ -286,7 +436,7 @@ function Substack:downloads(feed, page)
     feed.offerSample = false
     feed.rows, feed.pub, feed.mode, feed.page = {}, nil, "downloads", page or 1
     feed.status, feed.empty, feed.hint =
-        _("On this device"), _("No downloads yet"), _("Open a post with Keep downloads on.")
+        _("On this device"), _("No downloads yet"), _("Articles you open or save stay here for offline reading.")
     local ok, list = pcall(self.db.list, self.db)
     if not ok then
         feed.empty, feed.hint = _("Cannot read downloads."), _("Check the offline cache.")
@@ -482,10 +632,13 @@ function Substack:options(feed)
         modal = true,
         title = "Substack",
         buttons = {
-            option(_("Downloads"), function()
+            option(_("Local library"), function()
                 self:downloads(feed)
             end),
-            toggle("keep_downloads", _("Keep downloads"), true),
+            option(_("BookOrbit"), function() self:bookOrbitOptions() end),
+            option(_("Articles are saved automatically"), function()
+                message(_("Every article you open is saved in Local library, with its highlights and reading position."))
+            end),
             toggle("show_images", _("Download images"), true),
             toggle("exclude_from_statistics", _("Exclude from statistics"), true),
             option(
@@ -534,12 +687,16 @@ function Substack:options(feed)
             end),
             option(_("Clear offline cache"), function()
                 UIManager:show(Confirm:new({
+                    modal = true,
                     text = _(
-                        "Remove downloaded Substack lists, posts and pictures? Your highlights and reading positions stay on the device."
+                        "Remove all locally saved Substack articles and lists? KOReader highlights and notes are kept, but articles must be downloaded again to read them."
                     ),
                     ok_text = _("Clear"),
                     ok_callback = function()
                         local ok = pcall(function()
+                            for _, item in ipairs(self.db:list()) do
+                                Native.remove(Native.path({ id = item.id, download_key = item.id }))
+                            end
                             self.db:clearCache()
                             local function remove(path)
                                 if lfs.attributes(path, "mode") == "file" then
@@ -575,18 +732,49 @@ function Substack:options(feed)
     UIManager:show(dialog)
 end
 
+function Substack:articleActions(feed, row)
+    local dialog
+    local function action(text, fn)
+        return { { text = text, callback = function() UIManager:close(dialog); fn() end } }
+    end
+    local buttons = {
+        action(_("Read article"), function() self:openPost(feed, row) end),
+        action(_("Save for offline reading"), function()
+            local path, err = self:busy(feed, _("Saving article…"), function() return self:prepare(row) end)
+            feed:refresh()
+            message(path and _("Saved to Local library.") or err or _("Could not save article."))
+        end),
+    }
+    buttons[#buttons + 1] = action(_("Save to BookOrbit"), function()
+        local path, err = self:busy(feed, _("Saving article…"), function() return self:prepare(row) end)
+        if path then self:saveToBookOrbit(path) else message(err or _("Could not save article.")) end
+        feed:refresh()
+    end)
+    if row.cached then
+        buttons[#buttons + 1] = action(_("Remove local copy"), function() self:forget(feed, row) end)
+    end
+    buttons[#buttons + 1] = action(_("Cancel"), function() end)
+    dialog = Dialog:new({ modal = true, title = row.title, buttons = buttons })
+    UIManager:show(dialog)
+end
+
 function Substack:forget(feed, row)
     if not row.cached then
         message(_("Open this post first to download it."))
         return
     end
     UIManager:show(Confirm:new({
+        modal = true,
         text = _(
             "Remove this offline copy? Your Substack account and KOReader annotations will stay unchanged."
         ),
         ok_text = _("Remove"),
         ok_callback = function()
-            if not pcall(self.db.removePost, self.db, postid(row.post.post or row.post)) then
+            local ok = pcall(function()
+                Native.remove(Native.path(row.post))
+                self.db:removePost(postid(row.post.post or row.post))
+            end)
+            if not ok then
                 message(_("Could not remove this download."))
                 return
             end
@@ -611,7 +799,7 @@ local function sample()
             <h2>Make this page yours</h2>
             <p>Tap the bottom of the page to change the type size or spacing. Hold a word for the dictionary, or drag to highlight a line.</p>
             <h2>Back to your inbox</h2>
-            <p>Use the file browser button to close this article. Open Tools, then Substack Reader to return to the feed. This sample leaves no offline download.</p>
+            <p>Use Back or the file browser button to return to your Substack list. Your reading position and highlights stay with this article.</p>
         ]],
     }, {})
 end
@@ -679,6 +867,11 @@ function Substack:prepare(row)
     end
     local p = row.post.post or row.post
     local id = postid(p)
+    local existing = Native.path(row.post)
+    if lfs.attributes(existing, "mode") == "file" then
+        row.cached = true
+        return existing
+    end
     local record = self.db:getPost(id)
     if
         record
@@ -690,19 +883,18 @@ function Substack:prepare(row)
         record = nil
     end
     if record then
+        row.cached = true
         return Native.create(row.post, record, self.db:getImagesForPost(id))
     end
     local fresh, pictures = self:download(row, p, id)
     if not fresh then
         return nil, pictures
     end
+    -- Save source and images before generating the stable EPUB. A failed EPUB
+    -- write can be retried offline without losing the downloaded article.
+    self.db:savePost(fresh, pictures)
     local path = Native.create(row.post, fresh, pictures)
-    if self.settings.keep_downloads ~= false then
-        row.cached = pcall(self.db.savePost, self.db, fresh, pictures)
-        if not row.cached then
-            message(_("Could not keep an offline copy."))
-        end
-    end
+    row.cached = true
     return path
 end
 function Substack:openPost(feed, row)
@@ -717,7 +909,14 @@ function Substack:openPost(feed, row)
         message(err or _("Unable to open article."))
         return
     end
-    last = { mode = feed.mode, pub = feed.pub, page = feed.page }
+    self:rememberFeed(feed)
+    reading = { rows = {} }
+    for _, candidate in ipairs(feed.rows) do
+        if candidate.post then
+            reading.rows[#reading.rows + 1] = candidate
+            if candidate == row then reading.index = #reading.rows end
+        end
+    end
     UIManager:close(feed)
     UIManager:nextTick(function()
         FileManagerUtil.openFile(self.ui, path, nil, true)
