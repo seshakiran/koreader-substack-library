@@ -97,7 +97,7 @@ assert(uploads == 1)
 -- A public/shared collection is never used to publish subscription articles.
 remote[1].isPublic = true
 local private_ok = Bridge.organize({ request = request }, { category = "Science", book_id = 32 })
-assert(private_ok and #remote == 4 and remote[4].name == "Substack" and not remote[4].isPublic)
+assert(private_ok and #remote == 4 and remote[4].name == "Substack Saved Articles" and not remote[4].isPublic)
 print("PASS  Category retry without re-upload, manual override, old-topic removal and private collection isolation")
 
 -- Account/library changes create a distinct association, not reuse another account's book ID.

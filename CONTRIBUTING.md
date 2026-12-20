@@ -18,6 +18,14 @@ On Windows, use `.venv\Scripts\activate` to activate the environment. The tests 
 
 The packaging script uses Python’s standard library. It reads the version from `_meta.lua` and creates an install ZIP, source ZIP and SHA-256 checksums under `dist/`. It packages an explicit list of files. If adding a module, update the list. Build from the source project, never from a live device directory.
 
+For optional checks against an installed BookOrbit snapshot (no settings required):
+
+```sh
+SUBSTACK_BOOKORBIT_PLUGIN=/path/to/bookorbit.koplugin python tests/run.py
+```
+
+This also exercises the real board store and dense layout with the injected tile across 2/4/6 columns, every preset, and both orientations. The default test suite uses a simulated API contract for CI.
+
 ## Before a release
 
 - Test **Tools → Substack Reader → Open sample article** on a clean KOReader installation with no other third-party plugins.

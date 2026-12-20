@@ -1,5 +1,15 @@
 # Release notes
 
+## v1.2.0-beta.2 — BookOrbit saved article home
+
+- Add a Substack Saved Articles tile to BookOrbit 2.x Home through a runtime adapter, preserving custom layout settings and installed BookOrbit files.
+- Open topics and saved lists offline, restore the selected topic after reading, and reuse the original EPUB and annotation paths.
+- Exclude tracked Substack exports from the device’s Recently Added shelf/list, including cached shelves. Use server-side exclusions or bounded legacy repagination for complete pages and totals.
+- Rename existing private Substack collections to Substack Saved Articles while retaining collection IDs and memberships.
+- Add dashboard, pagination, migration, topic navigation, and annotation-preservation tests, including compatibility checks against the originating Viwoods BookOrbit 2.0.0 layout.
+
+Scope: this adapter changes the KOReader BookOrbit interface on the device. It does not modify the BookOrbit website or move server-library files.
+
 ## v1.2.0-beta.1 — Substack Library fork
 
 - Return Android Back, the file-browser button, and a Tools action to the same Substack list after KOReader closes and saves the article.

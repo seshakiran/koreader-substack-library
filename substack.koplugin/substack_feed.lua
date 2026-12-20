@@ -3,6 +3,7 @@ local InputContainer = require("ui/widget/container/inputcontainer")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local UIManager = require("ui/uimanager")
+local BookOrbitHome = require("substack_bookorbit_home")
 local Screen = require("device").screen
 local Font = require("ui/font")
 local TextWidget = require("ui/widget/textwidget")
@@ -60,7 +61,10 @@ function Feed:onCloseWidget()
     UIManager:setDirty(nil, "full")
 end
 function Feed:onFeedBack()
-    if self.mode == "downloads" then
+    if self.mode == "downloads" and self.saved_articles then
+        UIManager:close(self)
+        BookOrbitHome.showTopics()
+    elseif self.mode == "downloads" then
         self.owner:loadFeed(self, "inbox")
     elseif self.pub then
         self.owner:loadFeed(self, "following", nil, false, self.followPage)
@@ -155,7 +159,7 @@ function Feed:paintTo(bb, ox, oy)
         self:onFeedBack()
     end)
     label(
-        self.mode == "downloads" and _("Local library") or self.pub and self.pub.name or "Substack",
+        self.mode == "downloads" and (self.saved_articles and (self.topic or _("Substack Saved Articles")) or _("Local library")) or self.pub and self.pub.name or "Substack",
         head,
         0,
         W - 3 * head,

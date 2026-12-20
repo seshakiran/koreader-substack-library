@@ -122,11 +122,14 @@ def run():
     g.ls = lambda path: to_lua(os.listdir(path))
     with tempfile.TemporaryDirectory() as tmp:
         g.root = os.fsencode(tmp)
+        reference = os.environ.get("SUBSTACK_BOOKORBIT_PLUGIN")
+        g.bookorbit_reference = os.fsencode(reference) if reference else None
         db = sqlite3.connect(":memory:", isolation_level=None)
         lua.execute((ROOT / "tests" / "stubs.lua").read_bytes())
         lua.execute((ROOT / "tests" / "scenarios.lua").read_bytes())
         lua.execute((ROOT / "tests" / "navigation.lua").read_bytes())
         lua.execute((ROOT / "tests" / "bookorbit.lua").read_bytes())
+        lua.execute((ROOT / "tests" / "bookorbit_home.lua").read_bytes())
         assert not db.execute("SELECT 1 FROM posts").fetchall()
         assert not db.execute("SELECT 1 FROM images").fetchall()
         assert list(Path(tmp).glob("substack_native/post-*.epub"))

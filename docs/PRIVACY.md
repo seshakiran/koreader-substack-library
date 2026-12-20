@@ -27,13 +27,19 @@ KOReader can store reading metadata elsewhere, depending on its configured metad
 
 When Kindle Fetch has a configured BookOrbit upload account/library, automatic saving on article open defaults to on. Disable it in **Substack Reader → ☰ → BookOrbit**. Manual saving is available inside articles, via list actions, and as a gesture action.
 
-The existing Kindle Fetch uploader sends the saved EPUB and embedded images to your configured BookOrbit server. The bridge creates private Substack and topic collections and adds the confirmed uploaded book to them. It never sends Substack session cookies to BookOrbit or to a classifier. It does not reuse public/shared collections for private articles.
+The existing Kindle Fetch uploader sends the saved EPUB and embedded images to your configured BookOrbit server. The bridge creates private Substack Saved Articles and topic collections and adds the confirmed uploaded book to them. It never sends Substack session cookies to BookOrbit or to a classifier. It does not reuse public/shared collections for private articles.
 
 Category inference uses local keyword rules. There is no remote AI service. Choosing another topic changes collection membership; it does not intentionally re-upload the file. The bridge stores no BookOrbit password or token and leaves native session renewal to Kindle Fetch.
 
 Substack's **Offline mode** blocks Substack requests only. Kindle Fetch's already queued BookOrbit transfers have their own network lifecycle. Disable Wi-Fi to stop all transfers.
 
 Highlights/notes remain in KOReader metadata. EPUB export does not synchronize annotations with BookOrbit or other devices.
+
+## BookOrbit dashboard adapter
+
+The optional adapter reads local saved-article metadata to display the Home tile and topics. It reads the existing BookOrbit export association IDs to suppress those articles in the device’s Recently Added views. Newer servers receive these IDs in an authenticated exclusion query; older servers return regular catalog pages for local filtering. No Substack cookie or annotation content is included in this query.
+
+The tile opens the original local EPUB paths; it does not move or regenerate article files or sidecars. Local saved lists remain usable without a network connection. The adapter changes no server library locations and no BookOrbit website preferences. Existing private collection names are migrated through BookOrbit’s API.
 
 ## Sign out or hand over the device
 

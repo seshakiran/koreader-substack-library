@@ -16,6 +16,8 @@ local DB = require("substack_db")
 local Utils = require("substack_utils")
 local Native = require("substack_native")
 local BookOrbit = require("substack_bookorbit")
+local BookOrbitHome = require("substack_bookorbit_home")
+pcall(BookOrbitHome.install)
 local Topics = require("substack_topics")
 local Feed = require("substack_feed")
 local _ = require("gettext")
@@ -24,6 +26,7 @@ local TITLE = _("Substack Reader")
 local last = { mode = "inbox", page = 1 }
 local reading = { rows = {} }
 local function resumeBookOrbit()
+    pcall(BookOrbitHome.install)
     local ok = pcall(BookOrbit.resume)
     if not ok then require("logger").warn("Substack: BookOrbit resume failed") end
 end
@@ -83,6 +86,16 @@ function Substack:addToMainMenu(items)
         end
     end
 end
+function Substack:onSubstackSavedArticles(topic)
+    local file = DataStorage:getSettingsDir() .. "/substack_settings.json"
+    local settings = Utils.readJSON(file) or {}
+    settings.last_feed = { mode = "downloads", page = 1, topic = Topics.valid(topic) and topic or nil, saved_articles = true }
+    if not Utils.saveJSON(file, settings) then message(_("Could not remember the saved article list.")); return true end
+    if self.article then return self:returnToList() end
+    self:onSubstackMain()
+    if self.feed then self:downloads(self.feed, 1, topic, true) end
+    return true
+end
 function Substack:onSubstackResume()
     if not self.ui.document then
         self:onSubstackMain()
@@ -122,6 +135,8 @@ function Substack:connect()
             last.pub = saved.pub
         end
         last.followPage = tonumber(saved.followPage)
+        last.topic = Topics.valid(saved.topic) and saved.topic or nil
+        last.saved_articles = saved.saved_articles == true
     end
     self.api = API:new(Utils.read_txt(dir .. "/substack_cookie.txt"))
     self.db = DB:new(dir .. "/substack_cache.sqlite3")
@@ -285,7 +300,8 @@ function Substack:bookOrbitOptions(path)
 end
 
 function Substack:rememberFeed(feed)
-    last = { mode = feed.mode, pub = feed.pub, page = feed.page, followPage = feed.followPage }
+    last = { mode = feed.mode, pub = feed.pub, page = feed.page, followPage = feed.followPage,
+        topic = feed.topic, saved_articles = feed.saved_articles }
     if self.settings then
         self.settings.last_feed = last
         self:save()
@@ -432,24 +448,27 @@ local function requestError(err)
     return _("Could not load this item. Check sign-in or try again later.")
 end
 
-function Substack:downloads(feed, page)
+function Substack:downloads(feed, page, topic, saved_articles)
     feed.offerSample = false
+    feed.topic, feed.saved_articles = Topics.valid(topic) and topic or nil, saved_articles == true
     feed.rows, feed.pub, feed.mode, feed.page = {}, nil, "downloads", page or 1
     feed.status, feed.empty, feed.hint =
         _("On this device"), _("No downloads yet"), _("Articles you open or save stay here for offline reading.")
-    local ok, list = pcall(self.db.list, self.db)
+    local ok, list = pcall(BookOrbit.library)
     if not ok then
         feed.empty, feed.hint = _("Cannot read downloads."), _("Check the offline cache.")
     else
         for _, item in ipairs(list) do
-            feed.rows[#feed.rows + 1] = {
-                post = { id = item.id, title = item.title, download_key = item.id },
-                title = label(item.title),
-                publication = label(item.publication),
-                subdomain = item.subdomain,
-                cached = true,
-                date = item.time and os.date("%d %b", tonumber(item.time)) or "",
-            }
+            if not feed.topic or item.category == feed.topic then
+                feed.rows[#feed.rows + 1] = {
+                    post = { id = item.id, title = item.title, download_key = item.id },
+                    title = label(item.title),
+                    publication = label(item.publication),
+                    subdomain = item.subdomain,
+                    cached = true,
+                    date = item.time and os.date("%d %b", tonumber(item.time)) or "",
+                }
+            end
         end
     end
     feed:refresh()
@@ -506,8 +525,10 @@ function Substack:loadFeed(feed, mode, pub, force, page, opening)
         return
     end
     if mode == "downloads" then
-        return self:downloads(feed, page)
+        local state = opening and last or (page and feed or {})
+        return self:downloads(feed, page, state.topic, state.saved_articles)
     end
+    feed.topic, feed.saved_articles = nil, false
     local failure
     local file = self.cache[mode]
     if pub then
@@ -780,7 +801,7 @@ function Substack:forget(feed, row)
             end
             row.cached = false
             if feed.mode == "downloads" then
-                self:downloads(feed, feed.page)
+                self:downloads(feed, feed.page, feed.topic, feed.saved_articles)
             else
                 feed:refresh()
             end

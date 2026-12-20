@@ -172,6 +172,7 @@ m["ui/uimanager"] = {
 m["ui/widget/infomessage"] = Widget:extend({ modal = true })
 m["ui/widget/confirmbox"] = Widget:extend({ modal = true })
 m["ui/widget/buttondialog"] = Widget
+m["ui/widget/menu"] = Widget
 m["ui/widget/inputdialog"] = Widget:extend({
     onShowKeyboard = function(self)
         self.keyboard_open = true

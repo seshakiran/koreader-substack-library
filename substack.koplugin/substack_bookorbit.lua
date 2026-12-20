@@ -9,7 +9,7 @@ local Native = require("substack_native")
 local Topics = require("substack_topics")
 local DB = require("substack_db")
 local lfs = require("libs/libkoreader-lfs")
-local Bridge = {}
+local Bridge = { ROOT_COLLECTION = "Substack Saved Articles" }
 local active, scheduled
 local function deps()
     local q, s, c = package.loaded["api.bookorbitqueue"], package.loaded["api.bookorbitstore"], package.loaded["api.bookorbitclient"]
@@ -65,10 +65,19 @@ function Bridge.organize(client, item)
     end
     local collections, err = request("GET", "/collections")
     if not collections then return nil, err end
-    local function collection(name)
+    local function collection(name, legacy)
         for _, c in ipairs(collections) do
             -- Never reuse a public or another user's collection for private articles.
             if c.name == name and c.isPublic == false and c.isOwner == true and tonumber(c.id) then return c.id end
+        end
+        if legacy then
+            for _, c in ipairs(collections) do
+                if c.name == legacy and c.isPublic == false and c.isOwner == true and tonumber(c.id) then
+                    local renamed, why = request("PATCH", "/collections/" .. c.id, { name = name })
+                    if not renamed then return nil, why end
+                    return c.id
+                end
+            end
         end
         local created, why = request("POST", "/collections", {
             name = name, icon = "book-open", isPublic = false,
@@ -77,15 +86,16 @@ function Bridge.organize(client, item)
         if not created or not tonumber(created.id) then return nil, why or "Collection creation was not confirmed." end
         return created.id
     end
-    for _, name in ipairs({ "Substack", "Substack · " .. item.category }) do
-        local id, why = collection(name)
+    for _, names in ipairs({ { Bridge.ROOT_COLLECTION, "Substack" },
+        { Bridge.ROOT_COLLECTION .. " · " .. item.category, "Substack · " .. item.category } }) do
+        local id, why = collection(names[1], names[2])
         if not id then return nil, why end
         local added; added, why = request("POST", "/collections/" .. id .. "/books", { bookIds = { tonumber(item.book_id) } })
         if not added then return nil, why end
     end
     if item.previous_category and item.previous_category ~= item.category then
         for _, c in ipairs(collections) do
-            if c.name == "Substack · " .. item.previous_category and c.isPublic == false and c.isOwner == true then
+            if (c.name == "Substack · " .. item.previous_category or c.name == Bridge.ROOT_COLLECTION .. " · " .. item.previous_category) and c.isPublic == false and c.isOwner == true then
                 local removed, why = request("DELETE", "/collections/" .. c.id .. "/books", { bookIds = { tonumber(item.book_id) } })
                 if not removed then return nil, why end
             end
@@ -140,7 +150,7 @@ function Bridge.kick()
         if ran and decoded and type(result) == "table" then
             record.state = result.ok and "saved" or "category_failed"
             record.error = result.error
-            if result.ok then record.previous_category = nil end
+            if result.ok then record.previous_category = nil; record.collection_root = Bridge.ROOT_COLLECTION end
         else
             record.state, record.error = "category_failed", "Categorization interrupted. Retry from the Substack BookOrbit menu."
         end
@@ -180,6 +190,7 @@ function Bridge.enqueue(path, category)
         item.previous_category, item.state = item.category, item.book_id and "organizing" or "pending"
     elseif item.state == "category_failed" then item.state = "organizing" end
     item.category = category
+    item.title, item.publication = record.title, record.publication
     data.records[k] = item
     if not save(data) then return nil, "Could not save the BookOrbit transfer status." end
     if item.book_id then d.queue.kick(); Bridge.kick(); return item end
@@ -195,6 +206,15 @@ function Bridge.resume()
     if not d or not data then return end
     local store = d.store.load()
     if not store then return end
+    local migrated = false
+    for _, item in pairs(data.records) do
+        if item.destination == d.queue.destination() and item.book_id and item.state == "saved"
+            and item.collection_root ~= Bridge.ROOT_COLLECTION then
+            item.state = "organizing"
+            migrated = true
+        end
+    end
+    if migrated and not save(data) then return end
     for k, item in pairs(data.records) do
         if item.destination == d.queue.destination() and not item.book_id then
             local found
@@ -212,5 +232,42 @@ function Bridge.resume()
         end
     end
     Bridge.kick()
+end
+-- Local library paths are reused verbatim; neither EPUBs nor sidecars are moved.
+function Bridge.library()
+    local database = DB:new(DataStorage:getSettingsDir() .. "/substack_cache.sqlite3")
+    local d, data = deps(), load()
+    local destination = d and d.queue.destination()
+    local articles = database:list()
+    for _, article in ipairs(articles) do
+        article.path = Native.path({ id = article.id, download_key = article.id })
+        local saved = data and destination and data.records[key(destination, article.path)]
+        article.category = saved and saved.category or Topics.infer(database:getPost(article.id) or article)
+        article.book_id = saved and saved.book_id
+    end
+    return articles
+end
+local function server(url)
+    return type(url) == "string" and url:gsub("/+$", ""):gsub("/api/v1/koreader$", ""):gsub("/api/v1$", "") or nil
+end
+function Bridge.exportedIds(client)
+    local set, ids = {}, {}
+    local d, data = deps(), load()
+    if not d then return set, ids end
+    local store = d.store.load()
+    if not store or not client or server(client.server_url) ~= server(store.config.server_url) then return set, ids end
+    local destination = d.queue.destination()
+    local function add(value)
+        local id = tonumber(value)
+        if id and id > 0 and id == math.floor(id) and not set[id] then set[id] = true; ids[#ids + 1] = id end
+    end
+    for _, item in pairs(data and data.records or {}) do
+        if item.destination == destination then add(item.book_id) end
+    end
+    for _, job in ipairs(store.jobs or {}) do
+        if job.origin == "substack" and job.target == destination then add(job.book_id) end
+    end
+    table.sort(ids)
+    return set, ids
 end
 return Bridge
