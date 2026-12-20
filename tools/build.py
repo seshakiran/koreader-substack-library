@@ -10,7 +10,7 @@ PLUGIN = "substack.koplugin"
 RUNTIME = (
     "_meta.lua", "main.lua", "substack_api.lua", "substack_client.lua",
     "substack_db.lua", "substack_feed.lua", "substack_native.lua", "substack_utils.lua",
-    "substack_topics.lua", "substack_bookorbit.lua", "substack_bookorbit_home.lua", "substack_bookorbit_tabs.lua",
+    "substack_topics.lua", "substack_bookorbit.lua", "substack_bookorbit_home.lua", "substack_bookorbit_tabs.lua", "substack_bookorbit_cleanup.lua",
     "LICENSE.txt",
 )
 DOCS = (
@@ -19,7 +19,7 @@ DOCS = (
 )
 SOURCE = (
     ".gitignore", ".github/workflows/tests.yml", "LICENSE.txt", "tools/build.py", "tests/run.py",
-    "tests/stubs.lua", "tests/scenarios.lua", "tests/navigation.lua", "tests/bookorbit.lua", "tests/bookorbit_home.lua", "tests/bookorbit_compact.lua", "tests/bookorbit_tabs.lua", "tests/requirements.txt",
+    "tests/stubs.lua", "tests/scenarios.lua", "tests/navigation.lua", "tests/bookorbit.lua", "tests/bookorbit_home.lua", "tests/bookorbit_compact.lua", "tests/bookorbit_tabs.lua", "tests/bookorbit_cleanup.lua", "tests/requirements.txt",
 )
 
 

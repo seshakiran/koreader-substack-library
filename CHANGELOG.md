@@ -1,5 +1,15 @@
 # Release notes
 
+## v1.2.0-beta.6 — Manual server saving and scoped article cleanup
+
+- Make BookOrbit saving manual by default and migrate the earlier automatic preference off once; retain an explicit opt-in toggle.
+- Add one-article and Clear All flows for local copies, BookOrbit copies, or both, with confirmation counts.
+- Preserve local highlights and notes; close and flush an open reader before removing its EPUB.
+- Cancel pending Substack uploads before local removal. Scope server deletion to tracked IDs in the current account/library, preserve other imports and block shared-ID deletion.
+- Persist removal intent, retry interrupted/failed requests, handle no-content success and verified already-absent items, and suppress automatic re-upload after deletion.
+- Pause the upload/session queue during deletion batches and recheck shared references between batches. Report ambiguous uploads without server IDs for review.
+- Add removal status/retry controls and tests for local/server/both cleanup, queue/storage failures, account isolation, worker coordination, retries and annotation flush order.
+
 ## v1.2.0-beta.5 — Keep Also reading filled with books
 
 - Fix Books in Also reading becoming empty after several Substack reads: the server’s five-item mixed preview was being filtered without refilling displaced books.

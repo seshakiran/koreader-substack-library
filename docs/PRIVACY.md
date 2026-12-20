@@ -16,7 +16,7 @@ Paths below are relative to KOReader's settings directory.
 | `substack_cache.sqlite3` | Saved article text, metadata, and images. SQLite may create journal files. |
 | `substack_native/post-*.epub` | Persistent article EPUBs; keep the same paths to preserve reading state and highlight targets. |
 | `substack_native/*.sdr/` | Possible KOReader annotations and reading positions, depending on your metadata settings. |
-| `substack_bookorbit.json` | BookOrbit destination/account binding, article path, topic, upload book ID, and categorization status. Contains no login token or Substack session. |
+| `substack_bookorbit.json` | BookOrbit destination/account binding, article path, topic, upload book ID, categorization status, removal intent, and deletion receipts. Contains no login token or Substack session. |
 | `kindlefetch_bookorbit.json` | Managed by Kindle Fetch, not this plugin: its BookOrbit native session and durable upload queue. Treat as sensitive. |
 
 Normal article close/reload and feed cleanup no longer delete completed EPUBs. The cleanup sweep removes only incomplete `.epub.part` writes. Individual removal and clearing the offline cache remove article files after confirmation but leave KOReader annotations in place. An edited article downloaded later may change highlight locations.
@@ -25,7 +25,7 @@ KOReader can store reading metadata elsewhere, depending on its configured metad
 
 ## Optional BookOrbit transfer
 
-When Kindle Fetch has a configured BookOrbit upload account/library, automatic saving on article open defaults to on. Disable it in **Substack Reader → ☰ → BookOrbit**. Manual saving is available inside articles, via list actions, and as a gesture action.
+Server saving defaults to manual. This upgrade disables the earlier automatic default once; you can explicitly enable it again in **Substack Reader → ☰ → BookOrbit**. Manual saving is available inside articles, via list actions, and as a gesture action.
 
 The existing Kindle Fetch uploader sends the saved EPUB and embedded images to your configured BookOrbit server. The bridge creates private Substack Saved Articles and topic collections and adds the confirmed uploaded book to them. It never sends Substack session cookies to BookOrbit or to a classifier. It does not reuse public/shared collections for private articles.
 
@@ -46,5 +46,13 @@ The saved list opens the original local EPUB paths; it does not move or regenera
 1. Disable automatic BookOrbit saving and review pending jobs in Kindle Fetch before removing files they reference.
 2. Back up your EPUBs and annotations privately. Clear local Substack downloads if desired.
 3. Exit KOReader and remove `substack_cookie.txt` to sign out locally. Check legacy settings and backups too.
-4. Review BookOrbit's uploaded copies/collections separately; local cleanup does not remove server copies.
+4. Use the confirmed BookOrbit or Both cleanup choice for tracked server copies. Local-only cleanup leaves server copies in place.
 5. If a session was exposed, revoke it through the relevant service. Removing a local file does not revoke a remote session.
+
+## Confirmed article cleanup
+
+Each cleanup action offers local copies, BookOrbit copies, or both, for one article or all saved articles. Local removal preserves KOReader sidecars and closes an open reader before unlinking its EPUB. It cancels pending Substack uploads that reference those local files. No Substack account bookmarks are removed.
+
+Server deletion is permanent and uses explicit tracked book IDs for the current configured account/library; it does not delete an entire server library or every book in a topic collection. Other-importer references block removal for review. Deletion intent and receipts are kept locally so interruption does not recreate uploads. Confirmed pending removals can run later when connected; failed removals need retry. Upload and session workers are paused while each deletion batch runs. Login credentials remain in Kindle Fetch’s existing store; cleanup never copies them into its journal.
+
+Unconfirmed uploads without a server ID are reported for manual review. Local-only cleanup preserves existing server copies. Removing server copies also removes server-side data associated with those book records; local KOReader highlights and notes are retained. No existing articles are removed merely by installing the update.

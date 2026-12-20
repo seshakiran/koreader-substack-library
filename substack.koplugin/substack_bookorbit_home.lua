@@ -33,6 +33,111 @@ function Home.open(catalog, topic)
     end
     UI:nextTick(function() UI:broadcastEvent(Event:new("SubstackSavedArticles", topic)) end)
 end
+local function notice(text)
+    UI:show(require("ui/widget/infomessage"):new({text=text,timeout=6,modal=true}))
+end
+function Home.cleanupStatus()
+    local counts,err=Bridge.cleanupStatus()
+    if not counts then notice(err);return end
+    notice(_("BookOrbit cleanup").."\n".._("Pending: ")..counts.pending.." · ".._("Failed: ")..counts.failed
+        .."\n".._("Removed: ")..counts.removed.." · ".._("Unconfirmed uploads to review: ")..counts.unknown)
+end
+function Home.confirmRemoval(path,after)
+    local plan,err=Bridge.removalPlan(path)
+    if not plan then notice(err);return end
+    if #plan.paths==0 then notice(_("No tracked Substack imports to remove in the current BookOrbit library."));return end
+    local text=(path and _("Remove this Substack article from BookOrbit?") or _("Clear all tracked Substack articles from the current BookOrbit library?"))
+        .."\n\n"..#plan.ids.._(" server item(s) will be permanently deleted. Local EPUBs, highlights and notes are kept.")
+        .."\n".._("Matching pending uploads and upload history will be cleared to prevent re-upload.")
+    if plan.unknown>0 then text=text.."\n"..plan.unknown.._(" unconfirmed upload(s) have no server ID and require review in BookOrbit.") end
+    UI:show(require("ui/widget/confirmbox"):new({modal=true,text=text,ok_text=path and _("Remove from BookOrbit") or _("Clear from BookOrbit"),
+        ok_callback=function()
+            local result,why=Bridge.removeFromBookOrbit(plan)
+            if not result then notice(why);return end
+            notice(_("Cleanup queued: ")..result.server.._(" server item(s). Local copies and highlights are kept. Check Cleanup status for completion or retry errors."))
+            if after then after() end
+        end,
+    }))
+end
+function Home.localRemovalPlan(path)
+    if path and not require("substack_native").owns(path) then return nil,"Choose a saved Substack article." end
+    local ok,articles=pcall(Bridge.library)
+    if not ok then return nil,"Could not read the local article library." end
+    local plan={path=path,paths={},ids={}}
+    for _,article in ipairs(articles) do
+        if not path or article.path==path then plan.paths[#plan.paths+1]=article.path;plan.ids[#plan.ids+1]=article.id end
+    end
+    return plan
+end
+function Home.executeLocalRemoval(plan,serverPlan)
+    if type(plan)~="table" then return nil,"Review the local removal selection first." end
+    local current,why=Home.localRemovalPlan(plan.path)
+    if not current then return nil,why end
+    local selected={};for index,path in ipairs(current.paths) do selected[path]=tostring(current.ids[index]) end
+    if #current.paths~=#plan.paths then return nil,"The local library changed. Review removal again." end
+    for index,path in ipairs(plan.paths) do
+        if selected[path]~=tostring(plan.ids[index]) then return nil,"The local library changed. Review removal again." end
+    end
+    if serverPlan and #serverPlan.paths>0 then
+        local result,err=Bridge.removeFromBookOrbit(serverPlan)
+        if not result then return nil,err end
+    end
+    local ok,err=Bridge.cancelLocalUploads(plan.paths)
+    if not ok then return nil,err end
+    local db=require("substack_db"):new(require("datastorage"):getSettingsDir().."/substack_cache.sqlite3")
+    local Native=require("substack_native")
+    local count=0
+    for index,path in ipairs(plan.paths) do
+        local done=pcall(function() Native.remove(path);db:removePost(plan.ids[index]) end)
+        if not done then return nil,"Could not clear every local article. "..count.." cleared; retry the remaining articles." end
+        count=count+1
+    end
+    return count
+end
+function Home.confirmLocalRemoval(path,catalog,both,owner)
+    local plan,err=Home.localRemovalPlan(path)
+    if not plan then notice(err);return end
+    local serverPlan
+    if both then
+        serverPlan,err=Bridge.removalPlan(path)
+        if not serverPlan then notice(err);return end
+    end
+    if #plan.paths==0 and (not serverPlan or #serverPlan.paths==0) then notice(_("No saved articles to clear."));return end
+    local text=(path and _("Remove this saved article?") or _("Clear all locally saved Substack articles?"))
+        .."\n\n"..#plan.paths.._(" local article(s) will be removed. KOReader highlights and notes are kept. Download the articles again to read them.")
+    if serverPlan then
+        text=text.."\n"..#serverPlan.ids.._(" tracked BookOrbit item(s) will also be permanently deleted.")
+        if serverPlan.unknown>0 then text=text.."\n"..serverPlan.unknown.._(" unconfirmed upload(s) have no server ID and require review in BookOrbit.") end
+    else text=text.."\n".._("Existing BookOrbit copies will stay on the server.") end
+    UI:show(require("ui/widget/confirmbox"):new({modal=true,text=text,ok_text=both and _("Remove both") or _("Clear local copies"),
+        ok_callback=function()
+            if catalog then if catalog.close_callback then catalog.close_callback() else UI:close(catalog) end end
+            UI:nextTick(function()
+                if owner then owner:onSubstackClearLocal(plan,serverPlan) else UI:broadcastEvent(Event:new("SubstackClearLocal",plan,serverPlan)) end
+            end)
+        end,
+    }))
+end
+function Home.removalOptions(path,catalog,owner)
+    local dialog
+    local function choose(fn) return function() UI:close(dialog);fn() end end
+    dialog=require("ui/widget/buttondialog"):new({modal=true,title=path and _("Remove article") or _("Clear saved Substack articles"),buttons={
+        {{text=path and _("Remove local copy…") or _("Clear all local articles…"),callback=choose(function() Home.confirmLocalRemoval(path,catalog,false,owner) end)}},
+        {{text=path and _("Remove from BookOrbit…") or _("Clear all from BookOrbit…"),callback=choose(function() Home.confirmRemoval(path) end)}},
+        {{text=path and _("Remove both copies…") or _("Clear local and BookOrbit…"),callback=choose(function() Home.confirmLocalRemoval(path,catalog,true,owner) end)}},
+        {{text=_("Cancel"),callback=function() UI:close(dialog) end}},
+    }})
+    UI:show(dialog)
+end
+function Home.articleActions(catalog,book)
+    local dialog
+    dialog=require("ui/widget/buttondialog"):new({modal=true,title=book.title or _("Substack article"),buttons={
+        {{text=_("Read article"),callback=function() UI:close(dialog);Tabs.openArticle(catalog,book) end}},
+        {{text=_("Removal options…"),callback=function() UI:close(dialog);Home.removalOptions(book._substack_path,catalog) end}},
+        {{text=_("Cancel"),callback=function() UI:close(dialog) end}},
+    }})
+    UI:show(dialog)
+end
 function Home.showTopics(catalog)
     local ok, articles = pcall(Bridge.library)
     if not ok then
@@ -52,6 +157,8 @@ function Home.showTopics(catalog)
         local topic = name
         items[#items + 1] = { text = topic .. " (" .. counts[topic] .. ")", callback = function() choose(topic) end }
     end
+    items[#items+1]={text=_("Clear saved articles…"),callback=function() Home.removalOptions() end}
+    items[#items+1]={text=_("BookOrbit cleanup status"),callback=Home.cleanupStatus}
     menu = Menu:new({ title = _(Home.TITLE), item_table = items, width = Screen:getWidth(),
         height = Screen:getHeight(), covers_fullscreen = true, modal = true })
     UI:show(menu)

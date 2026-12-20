@@ -289,6 +289,7 @@ close(path)
 f:forget(feed, feed.rows[1])
 confirm()
 assert(#feed.rows == 0 and #f.db:list() == 0 and #f.db:getImagesForPost("123") == 0)
+if shown~=feed then require("ui/uimanager"):close(shown) end
 option(f, feed, "Download images")
 assert(not f.settings.show_images)
 -- Every opened article is retained, even if an earlier version disabled it.

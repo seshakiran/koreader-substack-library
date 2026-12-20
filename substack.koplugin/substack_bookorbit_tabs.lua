@@ -282,7 +282,7 @@ function Tabs.install(Catalog, Widgets)
             return self:listReload({ params = { _substack_tab = action.tab }, page = 1 })
         end
         if action.book and action.book._substack_path then
-            if hold then return end -- Server book actions cannot target local IDs.
+            if hold then return require("substack_bookorbit_home").articleActions(self,action.book) end
             return Tabs.openArticle(self, action.book)
         end
         return listRun(self,action,region,hold)

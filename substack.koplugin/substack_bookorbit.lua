@@ -109,13 +109,13 @@ local function later()
     UI:scheduleIn(2, function() scheduled = nil; Bridge.resume() end)
 end
 function Bridge.kick()
-    if active or not Network:isConnected() then return end
+    if active or Bridge.cleanupBusy and Bridge.cleanupBusy() or not Network:isConnected() then return end
     local d = deps()
     local data = load()
     if not d or not data then return end
     local chosen, item
     for k, candidate in pairs(data.records) do
-        if candidate.destination == d.queue.destination() and candidate.book_id and candidate.state == "organizing" then
+        if candidate.destination == d.queue.destination() and not candidate.block_auto and candidate.book_id and candidate.state == "organizing" then
             chosen, item = k, candidate; break
         end
     end
@@ -163,6 +163,21 @@ local function watch(d, job, record_key)
         local data = load()
         local item = data and data.records[record_key]
         if not item then return end
+        if item.block_auto then
+            -- A previously queued completion may arrive after removal intent.
+            -- Never turn a removal tombstone back into an organizing upload.
+            if done.state == "uploaded" and tonumber(done.book_id) then
+                local known=false;for _,n in ipairs(item.removed_ids or {}) do if n==tonumber(done.book_id) then known=true end end
+                if not known then
+                    item.remove_ids=item.remove_ids or {};local present=false
+                    for _,n in ipairs(item.remove_ids) do if n==tonumber(done.book_id) then present=true end end
+                    if not present then item.remove_ids[#item.remove_ids+1]=tonumber(done.book_id) end
+                    item.removal,item.state="pending","removing"
+                    save(data)
+                end
+            end
+            return
+        end
         if done.state == "uploaded" and tonumber(done.book_id) then
             item.book_id = tonumber(done.book_id)
             if item.state ~= "saved" then item.state = "organizing" end
@@ -174,7 +189,7 @@ local function watch(d, job, record_key)
         if save(data) then Bridge.kick() end
     end)
 end
-function Bridge.enqueue(path, category)
+function Bridge.enqueue(path, category, manual)
     local d, err = deps()
     if not d then return nil, err end
     if not Native.owns(path) then return nil, "Open a saved Substack article first." end
@@ -185,6 +200,18 @@ function Bridge.enqueue(path, category)
     local destination = d.queue.destination()
     local k = key(destination, path)
     local item = data.records[k] or { destination = destination, path = path, state = "pending" }
+    if item.local_removed then
+        if manual == false then return item end
+        if item.unconfirmed_upload and not item.book_id then return nil,"An earlier upload was unconfirmed. Review BookOrbit before saving again." end
+        item.local_removed=nil
+    end
+    if item.block_auto then
+        if manual == false then return item end
+        if item.removal ~= "removed" then return nil, "Finish or retry BookOrbit cleanup before saving this article again." end
+        item.block_auto,item.removal,item.book_id,item.remove_ids,item.remove_unknown=nil,nil,nil,nil,nil
+        item.state="pending"
+    end
+    if Bridge.cleanupBusy and Bridge.cleanupBusy() then return nil,"BookOrbit cleanup is running. Try saving again after it finishes." end
     category = Topics.valid(category) and category or item.category or Topics.infer(record)
     if item.category and item.category ~= category then
         item.previous_category, item.state = item.category, item.book_id and "organizing" or "pending"
@@ -204,11 +231,12 @@ function Bridge.resume()
     local d = deps()
     local data = load()
     if not d or not data then return end
+    if Bridge.resumeRemoval then Bridge.resumeRemoval() end
     local store = d.store.load()
     if not store then return end
     local migrated = false
     for _, item in pairs(data.records) do
-        if item.destination == d.queue.destination() and item.book_id and item.state == "saved"
+        if item.destination == d.queue.destination() and not item.block_auto and item.book_id and item.state == "saved"
             and item.collection_root ~= Bridge.ROOT_COLLECTION then
             item.state = "organizing"
             migrated = true
@@ -216,7 +244,7 @@ function Bridge.resume()
     end
     if migrated and not save(data) then return end
     for k, item in pairs(data.records) do
-        if item.destination == d.queue.destination() and not item.book_id then
+        if item.destination == d.queue.destination() and not item.block_auto and not item.local_removed and not item.book_id then
             local found
             for _, job in ipairs(store.jobs) do
                 if job.path == item.path and job.target == item.destination then
@@ -262,7 +290,11 @@ function Bridge.exportedIds(client)
         if id and id > 0 and id == math.floor(id) and not set[id] then set[id] = true; ids[#ids + 1] = id end
     end
     for _, item in pairs(data and data.records or {}) do
-        if item.destination == destination then add(item.book_id) end
+        if item.destination == destination then
+            add(item.book_id)
+            for _,n in ipairs(item.removed_ids or {}) do add(n) end
+            for _,n in ipairs(item.remove_ids or {}) do add(n) end
+        end
     end
     for _, job in ipairs(store.jobs or {}) do
         if job.origin == "substack" and job.target == destination then add(job.book_id) end
@@ -270,4 +302,9 @@ function Bridge.exportedIds(client)
     table.sort(ids)
     return set, ids
 end
+require("substack_bookorbit_cleanup").install(Bridge,{deps=deps,load=load,save=save,key=key,busy=function() return active~=nil end,
+    localDeps=function()
+        local q,s=package.loaded["api.bookorbitqueue"],package.loaded["api.bookorbitstore"]
+        if q and s then return {queue=q,store=s} end
+    end})
 return Bridge

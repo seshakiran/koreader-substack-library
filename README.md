@@ -39,9 +39,31 @@ Inside a Substack article, open **Tools → Save to BookOrbit**. You can:
 - Save the current article while reading.
 - See the suggested topic and choose a different category.
 - Check transfer status or retry a failed categorization by choosing Save again.
-- Turn **Save automatically on open** on or off. It defaults to on when Kindle Fetch has a configured BookOrbit upload destination. The feed's **☰ → BookOrbit** section also controls this setting.
+- Turn **Save automatically on open** on or off. **It defaults to off. This upgrade switches the previous automatic default off once.** New articles stay local until you choose Save to BookOrbit; you can explicitly opt into automatic saving again. The feed's **☰ → BookOrbit** section also controls this setting.
 
 You can assign **Save Substack article to BookOrbit** in KOReader's Gesture manager or QuickMenu. Holding a feed entry also offers **Save to BookOrbit**.
+
+### Remove one article or clear all
+
+Use the same three choices for individual and bulk cleanup:
+
+| Choice | Local EPUB | BookOrbit server copy | KOReader highlights / notes |
+| --- | --- | --- | --- |
+| Local copies | Removed | Kept | Kept |
+| BookOrbit copies | Kept | Permanently deleted | Kept locally |
+| Both | Removed | Permanently deleted | Kept locally |
+
+**One article:** hold a Substack feed entry → **Removal options…**. In BookOrbit’s full Substack list, hold an article → **Removal options…** to open the same removal choices. While reading, use **Tools → Save to BookOrbit → Remove this article…**.
+
+**All articles:** Substack **☰ → Clear saved articles…**, or the saved-topic chooser’s **Clear saved articles…**. Choose local, BookOrbit, or both, then review the count and confirm. Bulk cleanup applies to the entire saved library, including when opened from a topic.
+
+Local removal closes an active article through KOReader first, so annotations and reading position flush before its EPUB is unlinked. Re-download the article to read it again. Stable paths and sidecars remain; edited source text can still affect highlight locations.
+
+Server cleanup uses only IDs tracked as Substack imports in the **current Kindle Fetch BookOrbit account/library**. It cancels matching queued imports and clears their upload history, so those IDs cannot silently reappear through queue deduplication. Deleted articles are blocked from automatic re-upload; you may explicitly save them again after removal completes. Other books, other account/library histories, and empty topic collections are retained. If an ID is also tracked by another importer, cleanup asks you to review it in BookOrbit.
+
+Confirmed server removals wait for Wi-Fi and resume after a restart. **BookOrbit → Cleanup status** reports pending, failed, removed and unconfirmed entries; **Retry BookOrbit cleanup** retries failures. The native upload/session worker is paused during each deletion batch. A transfer already in progress must finish before cleanup starts. An earlier ambiguous upload with no confirmed server ID requires manual review in BookOrbit; it is reported rather than counted as deleted. The account needs BookOrbit’s delete-books permission.
+
+Installing this update does not clear any articles by itself. Open a cleanup action and confirm the scope you want.
 
 ### Compact BookOrbit shortcuts
 

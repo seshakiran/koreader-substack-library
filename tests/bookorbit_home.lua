@@ -172,7 +172,7 @@ active_plugin = plugin
 online = false
 local closed_catalog = false
 Home.showTopics({ close_callback = function() closed_catalog = true end })
-assert(shown.title == "Substack Saved Articles" and #shown.item_table == 3)
+assert(shown.title == "Substack Saved Articles" and #shown.item_table == 5)
 local technology
 for _, item in ipairs(shown.item_table) do if item.text:find("Technology", 1, true) then technology = item end end
 assert(technology); technology.callback()

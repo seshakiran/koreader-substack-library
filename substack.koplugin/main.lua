@@ -25,6 +25,7 @@ local Substack = Widget:extend({ name = "substack" })
 local TITLE = _("Substack Reader")
 local last = { mode = "inbox", page = 1 }
 local reading = { rows = {} }
+local pendingLocalCleanup
 local pendingBookOrbitArticle
 local function resumeBookOrbit()
     pcall(BookOrbitHome.install)
@@ -59,6 +60,17 @@ end
 function Substack:init()
     self:onDispatcherRegisterActions()
     self.ui.menu:registerToMainMenu(self)
+    -- This upgrade makes server saving manual, as requested. A later explicit
+    -- opt-in remains available. Never overwrite unreadable existing settings.
+    local settings_file=DataStorage:getSettingsDir() .. "/substack_settings.json"
+    local settings=Utils.readJSON(settings_file)
+    if settings or not lfs.attributes(settings_file) then
+        settings=settings or {}
+        if not settings.bookorbit_saving_v2 then
+            settings.bookorbit_auto,settings.bookorbit_saving_v2=false,true
+            Utils.saveJSON(settings_file,settings)
+        end
+    end
     UIManager:nextTick(resumeBookOrbit)
 end
 function Substack:addToMainMenu(items)
@@ -114,8 +126,30 @@ function Substack:onSubstackBookOrbitArticle(id)
     end
     return true
 end
+function Substack:onSubstackClearLocal(plan,serverPlan)
+    -- A hidden FileManager may still be in the window stack beneath ReaderUI.
+    -- Only the visible owner handles this event, so it cannot unlink an EPUB
+    -- before the active reader has flushed its annotations and closed.
+    local top=UIManager.getTopmostVisibleWidget and UIManager:getTopmostVisibleWidget()
+    if top and top~=self.ui and top~=self.feed then return end
+    if self.article and (not plan.path or plan.path==self.article) then
+        pendingLocalCleanup={plan=plan,serverPlan=serverPlan}
+        return self:returnToList()
+    end
+    local count,err=BookOrbitHome.executeLocalRemoval(plan,serverPlan)
+    if self.feed then self:downloads(self.feed,1,self.feed.topic,self.feed.saved_articles) end
+    if count then message(tostring(count).._(" local article(s) cleared. Highlights and notes kept.")
+        ..(serverPlan and _(" BookOrbit cleanup is queued; check Cleanup status.") or ""))
+    else message(err or _("Could not clear local articles.")) end
+    return true
+end
 function Substack:onSubstackResume()
     if not self.ui.document then
+        if pendingLocalCleanup then
+            local job=pendingLocalCleanup;pendingLocalCleanup=nil
+            self:onSubstackSavedArticles()
+            return self:onSubstackClearLocal(job.plan,job.serverPlan)
+        end
         if pendingBookOrbitArticle then
             local id = pendingBookOrbitArticle; pendingBookOrbitArticle = nil
             return self:onSubstackBookOrbitArticle(id)
@@ -206,7 +240,7 @@ function Substack:onReaderReady()
     self.article = path
     UIManager:nextTick(function()
         local settings = Utils.readJSON(DataStorage:getSettingsDir() .. "/substack_settings.json") or {}
-        if settings.bookorbit_auto ~= false then pcall(BookOrbit.enqueue, path) end
+        if settings.bookorbit_saving_v2 and settings.bookorbit_auto == true then pcall(BookOrbit.enqueue, path, nil, false) end
     end)
     local original = ui.showFileManager
     ui.showFileManager = function(reader, file, ...)
@@ -264,14 +298,15 @@ function Substack:moveArticle(direction)
 end
 
 function Substack:onNetworkConnected() resumeBookOrbit() end
-function Substack:onResume() resumeBookOrbit() end
+function Substack:onSuspend() BookOrbit.cleanupSuspend() end
+function Substack:onResume() BookOrbit.cleanupWake();resumeBookOrbit() end
 
 function Substack:onSubstackSaveBookOrbit()
     if not self.article then message(_("Open a Substack article first.")); return end
     self:saveToBookOrbit(self.article)
 end
 function Substack:saveToBookOrbit(path, category)
-    local ok, item, err = pcall(BookOrbit.enqueue, path, category)
+    local ok, item, err = pcall(BookOrbit.enqueue, path, category, true)
     if not ok then message(_("Could not queue this article. Check Kindle Fetch BookOrbit settings.")); return end
     message(item and (item.state == "saved" and _("Saved in BookOrbit · ") .. item.category
         or _("Queued for BookOrbit · ") .. item.category) or err or _("Could not save to BookOrbit."))
@@ -308,13 +343,22 @@ function Substack:bookOrbitOptions(path)
                 or err or _("This article has not been sent to BookOrbit."))
         end)
     end
-    buttons[#buttons + 1] = action(_("Save automatically on open") .. " · " .. (settings.bookorbit_auto ~= false and _("On") or _("Off")), function()
-        settings.bookorbit_auto = settings.bookorbit_auto == false
+    if path then
+        buttons[#buttons+1]=action(_("Remove this article…"),function() BookOrbitHome.removalOptions(path,nil,self) end)
+    end
+    buttons[#buttons+1]=action(_("Clear saved Substack articles…"),function() BookOrbitHome.removalOptions(nil,nil,self) end)
+    buttons[#buttons+1]=action(_("Cleanup status"),BookOrbitHome.cleanupStatus)
+    buttons[#buttons+1]=action(_("Retry BookOrbit cleanup"),function()
+        local ok,err=BookOrbit.retryRemoval();message(ok and _("Cleanup resumed. Check Transfer status for any errors.") or err)
+    end)
+    buttons[#buttons + 1] = action(_("Save automatically on open") .. " · " .. (settings.bookorbit_auto == true and _("On") or _("Off")), function()
+        settings.bookorbit_auto = settings.bookorbit_auto ~= true
+        settings.bookorbit_saving_v2 = true
         if not Utils.saveJSON(file, settings) then message(_("Could not save Substack settings.")) end
         if self.settings then self.settings.bookorbit_auto = settings.bookorbit_auto end
     end)
     buttons[#buttons + 1] = action(_("About BookOrbit saving"), function()
-        message(_("Uses Kindle Fetch's configured BookOrbit account and library. Saved articles appear in private Substack and topic collections. Categories use local keywords; choose a category to override. Manage uploads and sign-in in Kindle Fetch settings."))
+        message(_("Uses Kindle Fetch's configured BookOrbit account and library. Only explicit Save to BookOrbit sends a new article by default. Server removal keeps local copies and highlights and stops queued re-uploads. Categories use local keywords; choose a category to override. Manage uploads and sign-in in Kindle Fetch settings."))
     end)
     buttons[#buttons + 1] = action(_("Close"), function() end)
     dialog = Dialog:new({ modal = true, title = _("Substack → BookOrbit"), buttons = buttons })
@@ -679,6 +723,7 @@ function Substack:options(feed)
                 self:downloads(feed)
             end),
             option(_("BookOrbit"), function() self:bookOrbitOptions() end),
+            option(_("Clear saved articles…"),function() BookOrbitHome.removalOptions(nil,nil,self) end),
             option(_("Articles are saved automatically"), function()
                 message(_("Every article you open is saved in Local library, with its highlights and reading position."))
             end),
@@ -736,6 +781,10 @@ function Substack:options(feed)
                     ),
                     ok_text = _("Clear"),
                     ok_callback = function()
+                        if self.article then message(_("Close the open article before clearing cached lists, or use Clear saved articles."));return end
+                        local paths={};for _,item in ipairs(self.db:list()) do paths[#paths+1]=Native.path({id=item.id,download_key=item.id}) end
+                        local stopped,why=BookOrbit.cancelLocalUploads(paths)
+                        if not stopped then message(why);return end
                         local ok = pcall(function()
                             for _, item in ipairs(self.db:list()) do
                                 Native.remove(Native.path({ id = item.id, download_key = item.id }))
@@ -793,6 +842,11 @@ function Substack:articleActions(feed, row)
         if path then self:saveToBookOrbit(path) else message(err or _("Could not save article.")) end
         feed:refresh()
     end)
+    if row.post then
+        buttons[#buttons+1]=action(_("Removal options…"),function()
+            BookOrbitHome.removalOptions(Native.path(row.post),nil,self)
+        end)
+    end
     if row.cached then
         buttons[#buttons + 1] = action(_("Remove local copy"), function() self:forget(feed, row) end)
     end
@@ -801,34 +855,9 @@ function Substack:articleActions(feed, row)
     UIManager:show(dialog)
 end
 
-function Substack:forget(feed, row)
-    if not row.cached then
-        message(_("Open this post first to download it."))
-        return
-    end
-    UIManager:show(Confirm:new({
-        modal = true,
-        text = _(
-            "Remove this offline copy? Your Substack account and KOReader annotations will stay unchanged."
-        ),
-        ok_text = _("Remove"),
-        ok_callback = function()
-            local ok = pcall(function()
-                Native.remove(Native.path(row.post))
-                self.db:removePost(postid(row.post.post or row.post))
-            end)
-            if not ok then
-                message(_("Could not remove this download."))
-                return
-            end
-            row.cached = false
-            if feed.mode == "downloads" then
-                self:downloads(feed, feed.page, feed.topic, feed.saved_articles)
-            else
-                feed:refresh()
-            end
-        end,
-    }))
+function Substack:forget(feed,row)
+    if not row.cached then message(_("Open this post first to download it."));return end
+    BookOrbitHome.confirmLocalRemoval(Native.path(row.post),nil,false,self)
 end
 
 local function sample()
