@@ -130,6 +130,10 @@ Home.catalogPage(client,{sort="recently_read",readStatus="reading",_substack_tab
 assert(posted.excludeIds[1]==701 and posted._substack_tab==nil and posted.readStatus=="reading")
 Home.catalogPage(client,{sort="title"},function() error("All books must default to Books") end)
 assert(posted.excludeIds[1]==701)
+-- Title lists ask for the jump index; BookOrbit 3.13 refuses a numeric flag.
+local titleQuery={sort="title",buckets=1}
+Home.catalogPage(client,titleQuery,function() error("All books must default to Books") end)
+assert(posted.buckets=="1" and titleQuery.buckets==1,"Send buckets as text without changing the caller's query")
 -- Dashboard fill happens in the existing background fetch, never a render.
 local heroPreview={{id=701},{id=702},{id=703},{id=704},{id=705}}
 local dashboard={continueReading=heroPreview,browseCounts={inProgress=8},boardShelves={random={{id=77}}}}

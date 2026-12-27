@@ -220,6 +220,8 @@ function Home.catalogPage(client, params, original)
     local supported = capabilities and capabilities.supports(client, "catalogBooksQuery")
     if supported then
         local query = copy(params); query.excludeIds = list
+        -- BookOrbit validates this flag as query-string text and refuses the number 1.
+        if query.buckets ~= nil then query.buckets = tostring(query.buckets) end
         local body, err = client:request("POST", "/koreader/plugin/catalog/books/query", query)
         if body then return Home.filterBody(body, ids) end
         if err ~= 404 and err ~= 405 then return nil, err end

@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+- Fix "400" errors on All Books and other title-sorted lists with BookOrbit 3.13: send the A–Z jump-index flag as text, which the server accepts, instead of a number.
+
 ## v1.2.0-beta.8 — Verified real artwork offline
 
 - Use privately supplied, matched real cover images when server thumbnails are unavailable, throughout widgets, Discover and list/grid views.
