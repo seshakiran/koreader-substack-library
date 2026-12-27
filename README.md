@@ -1,3 +1,5 @@
+[Current release notes and update guidance](RELEASE_NOTES.md)
+
 # Substack Library for KOReader
 
 Read Substack articles, return to the same list, keep an offline library, and save articles to BookOrbit by topic. Designed for touchscreen KOReader, including Android devices such as the Viwoods AiPaper Mini.
