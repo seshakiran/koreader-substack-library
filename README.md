@@ -1,4 +1,10 @@
-[Current release notes and update guidance](RELEASE_NOTES.md)
+<!-- plugin-news -->
+## What’s new in Substack Library 1.2.0-beta.8
+
+BookOrbit widgets and lists now show cover art with a private fallback cache. The title sorting fix remains unreleased.
+
+[Changelog](CHANGELOG.md) · [Release details](RELEASE_NOTES.md) · [Setup and update notes](RELEASE_NOTES.md)
+<!-- /plugin-news -->
 
 # Substack Library for KOReader
 
